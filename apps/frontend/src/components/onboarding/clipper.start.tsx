@@ -387,7 +387,8 @@ const AccountCard: FC<{
 
   // the step to do now, the others are one line each
   const current = account.plan.tasks.find((task) => task.state === 'open');
-  const started = !!account.createdDay || !!account.channel;
+  const started =
+    !!account.createdDay || (!!account.channel && !account.channel.pending);
 
   return (
     <Card className="gap-0 pb-0">

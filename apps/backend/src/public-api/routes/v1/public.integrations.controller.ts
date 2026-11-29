@@ -36,6 +36,7 @@ import { ClipperPayService } from '@vibeschedule/nestjs-libraries/database/prism
 import { ChannelUsersService } from '@vibeschedule/nestjs-libraries/database/prisma/integrations/channel.users.service';
 import { toTeamUsers } from '@vibeschedule/nestjs-libraries/database/prisma/integrations/integration.repository';
 import { channelFilter } from '@vibeschedule/nestjs-libraries/database/prisma/integrations/channel.filter';
+import { isPendingChannel } from '@vibeschedule/helpers/channels/pending.channel';
 
 @Controller('/public/v1')
 export class PublicIntegrationsController {
@@ -107,6 +108,9 @@ export class PublicIntegrationsController {
       disabled: integration.disabled,
       // posts of this channel are published by hand, never through PfM
       manualOnly: integration.manualOnly,
+      // a clipper's onboarding account that is not connected yet: plan its
+      // posts here (by hand), they stay when it gets connected
+      pending: isPendingChannel(integration),
       profile: integration.profile,
       app: integration.app
         ? { id: integration.app.id, name: integration.app.name }

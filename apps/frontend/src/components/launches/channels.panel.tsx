@@ -142,10 +142,13 @@ const ChannelRow: FC<{
           {integration.name}
         </div>
         {(integration.disabled ||
+          integration.pending ||
           (!!integration.display && integration.display !== integration.name)) && (
           <div className="truncate text-xs text-muted-foreground">
             {integration.disabled
               ? t('calendar_channel_disabled')
+              : integration.pending
+              ? t('channel_pending')
               : integration.display}
           </div>
         )}

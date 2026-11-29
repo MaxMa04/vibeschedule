@@ -11,7 +11,14 @@ import {
 } from '@vibeschedule/nestjs-libraries/database/prisma/clippers/clipper.repository';
 import { IntegrationService } from '@vibeschedule/nestjs-libraries/database/prisma/integrations/integration.service';
 import { SessionUser } from '@vibeschedule/nestjs-libraries/user/user.from.request';
-import { billingDay } from '@vibeschedule/helpers/clippers/clipper.billing';
+import {
+  billingDay,
+  DEFAULT_MONTHLY_FEE_CENTS,
+} from '@vibeschedule/helpers/clippers/clipper.billing';
+import {
+  isPendingChannel,
+  pendingInternalId,
+} from '@vibeschedule/helpers/channels/pending.channel';
 import {
   AccountPlan,
   AccountTaskKey,
@@ -51,12 +58,33 @@ const AVATAR = /\.(jpe?g|png|webp)$/i;
 const profileReady = (account: ClipperAccountRow) =>
   !!(account.name && account.username && account.avatar);
 
-const connection = (account: ClipperAccountRow) =>
-  !account.integration || account.integration.deletedAt
+// the channel the account's posts go to: the connected one, or the pending
+// one until the account is connected (pending.channel.ts)
+const liveChannel = (account: ClipperAccountRow) =>
+  account.integration && !account.integration.deletedAt
+    ? account.integration
+    : null;
+
+const connectedChannel = (account: ClipperAccountRow) => {
+  const channel = liveChannel(account);
+  return channel && !isPendingChannel(channel) ? channel : null;
+};
+
+const connection = (account: ClipperAccountRow) => {
+  const channel = connectedChannel(account);
+  return !channel
     ? ('none' as const)
-    : account.integration.disabled
+    : channel.disabled
     ? ('disconnected' as const)
     : ('active' as const);
+};
+
+// what the pending channel shows: the profile we hand out
+const pendingProfile = (account: ClipperAccountRow) => ({
+  name: account.name || account.username || `Account ${account.position + 1}`,
+  profile: account.username,
+  picture: account.avatar,
+});
 
 // the app an account runs for: its own, else the one of its channel
 const appOf = (account: ClipperAccountRow) => {
@@ -122,20 +150,34 @@ export class ClipperOnboardingService {
       { length: member.clipperAccounts },
       (_, i) => i
     ).filter((position) => !accounts.some((a) => a.position === position));
-    const unused = accounts.filter(
-      (a) =>
+    // a pending channel counts as nothing until a post is planned on it
+    const unused: ClipperAccountRow[] = [];
+    for (const a of accounts) {
+      const empty =
         a.position >= member.clipperAccounts &&
-        !a.integration &&
+        (!a.integration || isPendingChannel(a.integration)) &&
         !a.createdOn &&
         !a.name &&
         !a.username &&
-        !a.avatar
-    );
+        !a.avatar;
+      if (
+        empty &&
+        (!a.integration ||
+          (await this._clipperRepository.pendingChannelUnused(
+            a.integration.id
+          )))
+      ) {
+        unused.push(a);
+      }
+    }
     if (missing.length) {
       await this._clipperRepository.createAccounts(orgId, userId, missing);
     }
     if (unused.length) {
       await this._clipperRepository.deleteAccounts(unused.map((a) => a.id));
+      await this._clipperRepository.removePendingChannels(
+        unused.flatMap((a) => (a.integration ? [a.integration.id] : []))
+      );
     }
     if (missing.length || unused.length) {
       accounts = await this._clipperRepository.accounts(orgId, userId);
@@ -156,12 +198,49 @@ export class ClipperOnboardingService {
         accounts = await this._clipperRepository.accounts(orgId, userId);
       }
     }
-    return accounts;
+    return this.ensurePendingChannels(orgId, userId, accounts);
+  }
+
+  // Every account has a channel from the start, so its posts can be planned
+  // before it is connected: a pending one (pending.channel.ts) that the sync
+  // turns into the connected account. Its name and picture follow the
+  // profile until then.
+  private async ensurePendingChannels(
+    orgId: string,
+    userId: string,
+    accounts: ClipperAccountRow[]
+  ) {
+    let changed = false;
+    for (const account of accounts) {
+      const channel = liveChannel(account);
+      const profile = pendingProfile(account);
+      if (!channel) {
+        await this._clipperRepository.ensurePendingChannel(orgId, account, {
+          ...profile,
+          internalId: pendingInternalId(account.id),
+          appId: account.app && !account.app.deletedAt ? account.app.id : null,
+          clipFeeCents: DEFAULT_MONTHLY_FEE_CENTS,
+        });
+        changed = true;
+      } else if (
+        isPendingChannel(channel) &&
+        (channel.name !== profile.name ||
+          channel.profile !== profile.profile ||
+          channel.picture !== profile.picture)
+      ) {
+        await this._clipperRepository.updatePendingChannel(channel.id, profile);
+        changed = true;
+      }
+    }
+    return changed
+      ? this._clipperRepository.accounts(orgId, userId)
+      : accounts;
   }
 
   // A channel that came to a clipper (through the connect link of one of
   // their accounts, or handed over by an admin) fills that account, or the
-  // first one without a channel
+  // first one that is not connected yet. The posts planned on the account's
+  // pending channel move to it.
   async channelArrived(
     orgId: string,
     userId: string,
@@ -174,9 +253,16 @@ export class ClipperOnboardingService {
     }
     const target =
       accounts.find((a) => a.id === accountId) ||
-      accounts.find((a) => !a.integration);
+      accounts.find((a) => !connectedChannel(a));
     if (target) {
+      const pending = liveChannel(target);
       await this._clipperRepository.linkChannel(target.id, channelId);
+      if (pending && isPendingChannel(pending)) {
+        await this._clipperRepository.mergePendingChannel(
+          pending.id,
+          channelId
+        );
+      }
       // a new channel runs for the app of its account
       if (target.app && !target.app.deletedAt) {
         await this._clipperRepository.setChannelApp(channelId, target.app.id);
@@ -191,10 +277,8 @@ export class ClipperOnboardingService {
     postedToday: number
   ) {
     const tasks = presentTasks(account.tasks, team);
-    const channel =
-      account.integration && !account.integration.deletedAt
-        ? account.integration
-        : null;
+    const channel = liveChannel(account);
+    const connected = connectedChannel(account);
     return {
       id: account.id,
       position: account.position,
@@ -223,10 +307,12 @@ export class ClipperOnboardingService {
         username: channel.profile,
         picture: channel.picture,
         disabled: channel.disabled,
+        // not connected yet: posts can be planned, they wait on /manual
+        pending: !connected,
       },
       ...(() => {
-        const check = channel
-          ? profileCheck(channel.profile, account, !!account.createdOn)
+        const check = connected
+          ? profileCheck(connected.profile, account, !!account.createdOn)
           : 'ok';
         return {
           // the clipper created and connected a different account
@@ -432,7 +518,7 @@ export class ClipperOnboardingService {
     if (!account) {
       throw new NotFoundException('Account nicht gefunden');
     }
-    if (account.integration && !account.integration.deletedAt) {
+    if (connectedChannel(account)) {
       throw new BadRequestException('Der Account ist schon verbunden.');
     }
     const day = (value: string) => new Date(`${value}T12:00:00Z`);
@@ -531,22 +617,30 @@ export class ClipperOnboardingService {
   }
 
   // The account was banned or is lost: start over with a new one. The old
-  // channel stays with the clipper, so its posts are still paid.
+  // channel stays with the clipper, so its posts are still paid; the new
+  // account gets a pending channel. A pending channel stays, its posts are
+  // for whatever account gets connected here.
   async restart(orgId: string, id: string, user?: SessionUser) {
     if (user) {
       await this.own(orgId, user, id);
-    } else if (!(await this._clipperRepository.getAccount(orgId, id))) {
+    }
+    const account = await this._clipperRepository.getAccount(orgId, id);
+    if (!account) {
       throw new NotFoundException('Account nicht gefunden');
     }
     await this._clipperRepository.updateAccount(id, {
       createdOn: null,
       warmups: [],
       fypOkAt: null,
-      integrationId: null,
+      ...(connectedChannel(account) ? { integrationId: null } : {}),
     });
     // the tasks were for the lost account
     await this._clipperRepository.deleteAccountTasks(id);
-    return user ? this.state(orgId, user) : { ok: true };
+    if (user) {
+      return this.state(orgId, user);
+    }
+    await this.ensureAccounts(orgId, account.userId);
+    return { ok: true };
   }
 
   // one account with its plan and tasks, for admins
@@ -596,6 +690,8 @@ export class ClipperOnboardingService {
       await this._clipperRepository.setChannelApp(channel.id, appId);
     }
     await this.profileTask(orgId, account, profileChanged(account, profile));
+    // a pending channel shows the new profile
+    await this.ensureAccounts(orgId, account.userId);
     return this.account(orgId, id);
   }
 
@@ -619,6 +715,7 @@ export class ClipperOnboardingService {
       await removeFile(account.avatar).catch(() => undefined);
     }
     await this.profileTask(orgId, account, true);
+    await this.ensureAccounts(orgId, account.userId);
     return { avatar: url };
   }
 
@@ -629,9 +726,7 @@ export class ClipperOnboardingService {
     account: ClipperAccountRow,
     changed: boolean
   ) {
-    const started =
-      !!account.createdOn ||
-      !!(account.integration && !account.integration.deletedAt);
+    const started = !!account.createdOn || !!connectedChannel(account);
     const openProfileTask = account.tasks.some(
       (task) => task.kind === ClipperTaskKind.PROFILE && !task.doneAt
     );

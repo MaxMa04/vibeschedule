@@ -16,6 +16,10 @@ import {
   connectExternalId,
   connectOwner,
 } from '@vibeschedule/helpers/channels/connect.owner';
+import {
+  isPendingChannel,
+  pendingInternalId,
+} from '@vibeschedule/helpers/channels/pending.channel';
 import { ChannelFilter } from '@vibeschedule/nestjs-libraries/database/prisma/integrations/channel.filter';
 import { IntegrationTimeDto } from '@vibeschedule/nestjs-libraries/dtos/integrations/integration.time.dto';
 import {
@@ -119,11 +123,11 @@ export class IntegrationService {
     const accounts = (await this._pfmClient.connectedAccounts()).filter((a) =>
       getPfmPlatform(a.platform)
     );
+    const ids = await this._integrationRepository.getInternalIds(orgId);
     const known = new Set(
-      (await this._integrationRepository.getInternalIds(orgId))
-        .filter((i) => !i.deletedAt)
-        .map((i) => i.internalId)
+      ids.filter((i) => !i.deletedAt).map((i) => i.internalId)
     );
+    const seen = new Set(ids.map((i) => i.internalId));
 
     const stored = new Map(
       (await this._integrationRepository.getIntegrationsList(orgId)).map(
@@ -138,8 +142,22 @@ export class IntegrationService {
       accountId: string | null;
     }[] = [];
     for (const account of accounts) {
+      const userId = connectOwner(orgId, account.external_id);
+      const accountId = connectAccount(orgId, account.external_id);
+      // the onboarding account already has its channel with the planned
+      // posts (pending.channel.ts): it becomes this account. A channel we
+      // had before comes back instead, see channelArrived.
+      if (accountId && !seen.has(account.id)) {
+        await this._integrationRepository.adoptPending(
+          orgId,
+          accountId,
+          account.id
+        );
+      }
       // an expired photo keeps the last stable copy, otherwise initials show
-      const previous = stored.get(account.id);
+      const previous =
+        stored.get(account.id) ??
+        (accountId ? stored.get(pendingInternalId(accountId)) : undefined);
       const picture =
         (await stableAvatarUrl(account.id, account.profile_photo_url)) ||
         (previous && isStableAvatar(previous) ? previous : null);
@@ -148,13 +166,8 @@ export class IntegrationService {
         account,
         picture
       );
-      const userId = connectOwner(orgId, account.external_id);
       if (userId && !known.has(account.id)) {
-        owned.push({
-          channelId: id,
-          userId,
-          accountId: connectAccount(orgId, account.external_id),
-        });
+        owned.push({ channelId: id, userId, accountId });
       }
     }
 
@@ -181,6 +194,8 @@ export class IntegrationService {
           internalId: p.internalId,
           disabled: p.disabled,
           manualOnly: p.manualOnly,
+          // not connected yet, its posts are planned by hand
+          pending: isPendingChannel(p),
           editor: 'normal',
           picture: p.picture || '/no-picture.jpg',
           identifier: p.providerIdentifier,

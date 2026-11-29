@@ -49,6 +49,8 @@ export interface Integrations {
   disabled?: boolean;
   // nothing of this channel goes to PfM, people post it themselves
   manualOnly?: boolean;
+  // a clipper's onboarding account that is not connected yet
+  pending?: boolean;
   display: string;
   identifier: string;
   type: string;

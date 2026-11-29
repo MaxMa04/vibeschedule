@@ -14,6 +14,10 @@ import { GetPostsDto } from '@vibeschedule/nestjs-libraries/dtos/posts/get.posts
 import { GetPostsListDto } from '@vibeschedule/nestjs-libraries/dtos/posts/get.posts.list.dto';
 import { groupBy, uniqBy } from 'lodash';
 import { v4 as uuidv4 } from 'uuid';
+import {
+  isPendingChannel,
+  postsByHand,
+} from '@vibeschedule/helpers/channels/pending.channel';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import { IntegrationService } from '@vibeschedule/nestjs-libraries/database/prisma/integrations/integration.service';
@@ -162,7 +166,7 @@ export class PostsService {
 
         // the platform settings only matter for what PfM publishes
         let settingsError = '';
-        if (platform.dto && !post.manual && !integration.manualOnly) {
+        if (platform.dto && !post.manual && !postsByHand(integration)) {
           settingsError = firstValidationError(
             await validate(plainToInstance(platform.dto, post.settings || {}))
           );
@@ -236,9 +240,11 @@ export class PostsService {
         );
       }
 
-      // a manual-only channel overrules whatever the client asks for
+      // a manual-only or not yet connected channel overrules whatever the
+      // client asks for
       const manual =
-        integration.manualOnly || (post.manual ?? existing?.manual ?? false);
+        postsByHand(integration) ||
+        (post.manual ?? existing?.manual ?? false);
 
       // update keeps the state of an existing post
       const state =
@@ -315,7 +321,7 @@ export class PostsService {
       if (
         post.state === State.DRAFT ||
         post.manual ||
-        post.integration.manualOnly
+        postsByHand(post.integration)
       ) {
         if (post.pfmPostId) {
           await this._pfmClient.deletePost(post.pfmPostId);
@@ -488,6 +494,17 @@ export class PostsService {
   // From now on nothing of the channel goes to PfM: what is scheduled there
   // is taken back and waits to be posted by hand
   async setChannelManualOnly(orgId: string, id: string, manualOnly: boolean) {
+    if (!manualOnly) {
+      const channel = await this._integrationService.getIntegrationById(
+        orgId,
+        id
+      );
+      if (isPendingChannel(channel)) {
+        throw new BadRequestException(
+          'Der Kanal ist noch nicht verbunden, seine Posts gehen nur von Hand raus.'
+        );
+      }
+    }
     await this._integrationService.setManualOnly(orgId, id, manualOnly);
     if (!manualOnly) {
       return { converted: 0 };

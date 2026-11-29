@@ -7,6 +7,10 @@ import {
   channelWhere,
 } from '@vibeschedule/nestjs-libraries/database/prisma/integrations/channel.filter';
 import { TeamUser } from '@vibeschedule/helpers/channels/channel.filter';
+import {
+  PENDING_PREFIX,
+  pendingInternalId,
+} from '@vibeschedule/helpers/channels/pending.channel';
 
 // the people responsible for a channel, with their role in the workspace
 const channelUsersInclude = (org: string) =>
@@ -114,6 +118,22 @@ export class IntegrationRepository {
     });
   }
 
+  // The pending channel of an onboarding account becomes the account PfM
+  // now reports for it: same row, so its planned posts stay. Returns whether
+  // there was one to take over.
+  async adoptPending(org: string, accountId: string, pfmId: string) {
+    const { count } = await this._integration.model.integration.updateMany({
+      where: {
+        organizationId: org,
+        internalId: pendingInternalId(accountId),
+        deletedAt: null,
+      },
+      data: { internalId: pfmId },
+    });
+    return count > 0;
+  }
+
+  // a pending channel was never at PfM, it is not missing there
   async disableMissing(org: string, connectedIds: string[]) {
     const { count } = await this._integration.model.integration.updateMany({
       where: {
@@ -121,6 +141,7 @@ export class IntegrationRepository {
         deletedAt: null,
         disabled: false,
         internalId: { notIn: connectedIds },
+        NOT: { internalId: { startsWith: PENDING_PREFIX } },
       },
       data: { disabled: true },
     });
@@ -260,6 +281,7 @@ export class IntegrationRepository {
       orderBy: { createdAt: 'asc' },
       select: {
         id: true,
+        internalId: true,
         name: true,
         customName: true,
         picture: true,
@@ -281,6 +303,7 @@ export class IntegrationRepository {
       orderBy: { createdAt: 'asc' },
       select: {
         id: true,
+        internalId: true,
         name: true,
         customName: true,
         picture: true,

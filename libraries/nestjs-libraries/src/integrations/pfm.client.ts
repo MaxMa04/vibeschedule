@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { timingSafeEqual } from 'crypto';
 import { PfmMedia } from '@vibeschedule/nestjs-libraries/integrations/pfm.platforms';
+import { isPendingChannel } from '@vibeschedule/helpers/channels/pending.channel';
 
 export interface PfmSocialAccount {
   id: string;
@@ -78,6 +79,13 @@ const ignoreNotFound = (err: unknown): null => {
     return null;
   }
   throw err;
+};
+
+// PostsService.syncToPfm never sends a pending channel, this is the last stop
+const assertConnected = (body: PfmCreatePost) => {
+  if (body.social_accounts.some((id) => isPendingChannel(id))) {
+    throw new PfmError(400, 'Der Kanal ist noch nicht verbunden.');
+  }
 };
 
 @Injectable()
@@ -196,17 +204,24 @@ export class PfmClient implements OnApplicationBootstrap {
     });
   }
 
+  // A pending channel (not connected yet, see pending.channel.ts) has no
+  // account at PfM: nothing to disconnect, an empty feed, and no posts
   async disconnectAccount(id: string) {
+    if (isPendingChannel(id)) {
+      return;
+    }
     await this.request('POST', `/social-accounts/${id}/disconnect`).catch(
       ignoreNotFound
     );
   }
 
   createPost(body: PfmCreatePost) {
+    assertConnected(body);
     return this.request<PfmPost>('POST', '/social-posts', { body });
   }
 
   updatePost(id: string, body: PfmCreatePost) {
+    assertConnected(body);
     return this.request<PfmPost>('PUT', `/social-posts/${id}`, { body });
   }
 
@@ -236,7 +251,10 @@ export class PfmClient implements OnApplicationBootstrap {
       platform_post_id?: string;
       limit?: number;
     }
-  ) {
+  ): Promise<PfmList<PfmFeedPost>> {
+    if (isPendingChannel(accountId)) {
+      return Promise.resolve({ data: [], meta: { next: null } });
+    }
     return this.request<PfmList<PfmFeedPost>>(
       'GET',
       `/social-account-feeds/${accountId}`,

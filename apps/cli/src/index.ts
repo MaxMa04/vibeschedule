@@ -52,7 +52,7 @@ yargs(hideBin(process.argv))
   })
   .command(
     'integrations:list',
-    'Verbundene Kanäle auflisten',
+    'Kanäle auflisten (pending: Clipper-Account noch nicht verbunden)',
     (y) =>
       y
         .option('app', {

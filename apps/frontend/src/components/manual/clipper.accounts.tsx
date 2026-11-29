@@ -11,6 +11,7 @@ import {
 } from '@vibeschedule/frontend/components/onboarding/use.onboarding';
 import { ChannelAvatar } from '@vibeschedule/frontend/components/launches/channel.avatar';
 import { CLIPPER_GUIDE_URL } from '@vibeschedule/frontend/components/clippers/clipper.guide';
+import { Badge } from '@vibeschedule/frontend/components/ui/badge';
 import { Button } from '@vibeschedule/frontend/components/ui/button';
 import {
   Card,
@@ -29,6 +30,8 @@ interface ClipperChannel {
   picture: string;
   identifier: string;
   disabled: boolean;
+  /** not connected yet, its posts are already planned */
+  pending: boolean;
 }
 
 // Until a clipper has set everything up, the posting page leads to the start
@@ -81,7 +84,8 @@ export const ClipperAccounts: FC = () => {
       maxAccounts: number | null;
     };
   });
-  const connected = data?.channels.filter((c) => !c.disabled).length ?? 0;
+  const connected =
+    data?.channels.filter((c) => !c.disabled && !c.pending).length ?? 0;
 
   return (
     <Card className="gap-0 pb-0">
@@ -128,6 +132,11 @@ export const ClipperAccounts: FC = () => {
                     <TriangleAlertIcon className="size-4" />
                     {t('clipper_account_disconnected')}
                   </span>
+                )}
+                {channel.pending && !channel.disabled && (
+                  <Badge variant="outline" className="shrink-0">
+                    {t('channel_pending')}
+                  </Badge>
                 )}
               </li>
             ))}
