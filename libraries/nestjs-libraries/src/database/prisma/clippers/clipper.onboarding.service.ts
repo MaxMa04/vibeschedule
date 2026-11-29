@@ -649,11 +649,15 @@ export class ClipperOnboardingService {
     if (!row) {
       throw new NotFoundException('Account nicht gefunden');
     }
-    // the plan depends on the accounts before it
+    // the plan depends on the accounts before it; ensureAccounts also gives
+    // the account its pending channel, so scripts always get a channel id
+    const ensured = await this.ensureAccounts(orgId, row.userId);
     const account = (
       await this.plan(
         orgId,
-        await this._clipperRepository.accounts(orgId, row.userId),
+        ensured.length
+          ? ensured
+          : await this._clipperRepository.accounts(orgId, row.userId),
         true
       )
     ).find((a) => a.id === id);
@@ -690,8 +694,7 @@ export class ClipperOnboardingService {
       await this._clipperRepository.setChannelApp(channel.id, appId);
     }
     await this.profileTask(orgId, account, profileChanged(account, profile));
-    // a pending channel shows the new profile
-    await this.ensureAccounts(orgId, account.userId);
+    // also brings a pending channel to the new profile
     return this.account(orgId, id);
   }
 

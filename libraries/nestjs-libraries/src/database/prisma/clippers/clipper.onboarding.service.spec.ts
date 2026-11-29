@@ -222,3 +222,11 @@ test('starting over after a lost account gives the new one a pending channel', a
   assert.equal(accounts[0].integrationId, 'ch-acc0');
   assert.equal(channels.find((c) => c.id === 'ch-acc0')?.internalId, 'pending:acc0');
 });
+
+test('reading one account gives it its pending channel', async () => {
+  const { service, channels } = setup([{ username: 'owen.eats.big' }]);
+  const account = await service.account('org', 'acc0');
+  assert.equal(account.channel?.id, 'ch-acc0');
+  assert.equal(account.channel?.pending, true);
+  assert.equal(channels.length, 1);
+});
