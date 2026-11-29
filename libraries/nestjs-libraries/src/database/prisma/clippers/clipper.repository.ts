@@ -38,6 +38,7 @@ const accountSelect = {
   integration: {
     select: {
       id: true,
+      internalId: true,
       name: true,
       customName: true,
       profile: true,
@@ -100,7 +101,8 @@ export class ClipperRepository {
     private _userOrg: PrismaRepository<'userOrganization'>,
     private _integration: PrismaRepository<'integration'>,
     private _post: PrismaRepository<'post'>,
-    private _app: PrismaRepository<'app'>
+    private _app: PrismaRepository<'app'>,
+    private _integrationFormat: PrismaRepository<'integrationFormat'>
   ) {}
 
   // there is exactly one workspace, the public page applies to it
@@ -290,6 +292,106 @@ export class ClipperRepository {
       data: { integrationId },
       select: { id: true },
     });
+  }
+
+  // The channel of an account that is not connected yet (pending.channel.ts):
+  // made with its clipper, by hand only and the SOP fee, like a channel a
+  // clipper gets (ChannelUsersService.handToClipper). Safe to run twice at
+  // once, and a removed one comes back.
+  async ensurePendingChannel(
+    orgId: string,
+    account: { id: string; userId: string },
+    data: {
+      internalId: string;
+      name: string;
+      profile: string | null;
+      picture: string | null;
+      appId: string | null;
+      clipFeeCents: number;
+    }
+  ) {
+    const { internalId, ...fields } = data;
+    await this._integration.model.integration.createMany({
+      data: [
+        {
+          ...fields,
+          organizationId: orgId,
+          internalId,
+          providerIdentifier: 'tiktok',
+          manualOnly: true,
+        },
+      ],
+      skipDuplicates: true,
+    });
+    const channel = await this._integration.model.integration.findUniqueOrThrow(
+      {
+        where: { organizationId_internalId: { organizationId: orgId, internalId } },
+        select: { id: true, deletedAt: true },
+      }
+    );
+    if (channel.deletedAt) {
+      await this._integration.model.integration.update({
+        where: { id: channel.id },
+        data: { deletedAt: null, disabled: false, manualOnly: true },
+        select: { id: true },
+      });
+    }
+    await this._userIntegration.model.userIntegration.createMany({
+      data: [{ userId: account.userId, integrationId: channel.id }],
+      skipDuplicates: true,
+    });
+    await this.linkChannel(account.id, channel.id);
+    return channel.id;
+  }
+
+  // name, picture and username of a pending channel follow the profile we
+  // hand out, until the account is connected
+  async updatePendingChannel(
+    id: string,
+    data: { name: string; profile: string | null; picture: string | null }
+  ) {
+    await this._integration.model.integration.update({
+      where: { id },
+      data,
+      select: { id: true },
+    });
+  }
+
+  // A connected channel came to an account that still had its pending one:
+  // the planned posts and formats move over, the pending channel goes away
+  async mergePendingChannel(pendingId: string, channelId: string) {
+    await this._post.model.post.updateMany({
+      where: { integrationId: pendingId },
+      data: { integrationId: channelId },
+    });
+    const formats = await this._integrationFormat.model.integrationFormat.findMany({
+      where: { integrationId: pendingId },
+      select: { formatId: true, status: true, note: true, position: true },
+    });
+    if (formats.length) {
+      await this._integrationFormat.model.integrationFormat.createMany({
+        data: formats.map((format) => ({ ...format, integrationId: channelId })),
+        skipDuplicates: true,
+      });
+    }
+    // cascades its responsible users and formats
+    await this._integration.model.integration.delete({
+      where: { id: pendingId },
+      select: { id: true },
+    });
+  }
+
+  // a pending channel without a single post, also deleted ones
+  async pendingChannelUnused(id: string) {
+    return !(await this._post.model.post.count({ where: { integrationId: id } }));
+  }
+
+  async removePendingChannels(ids: string[]) {
+    if (ids.length) {
+      await this._integration.model.integration.deleteMany({
+        where: { id: { in: ids } },
+      });
+    }
   }
 
   // the TikTok channels a clipper is responsible for, oldest first

@@ -109,13 +109,19 @@ test('a channel the clipper already has stays as it is', async () => {
 });
 
 // a clipper with these channels and this many agreed accounts
-const connectSetup = (disabled: boolean[], clipperAccounts: number) => {
+const connectSetup = (
+  disabled: boolean[],
+  clipperAccounts: number,
+  // not connected yet (pending.channel.ts)
+  pending: boolean[] = []
+) => {
   const links: (string | undefined)[] = [];
   const service = new ChannelUsersService(
     {
       getUserChannels: async () =>
         disabled.map((off, i) => ({
           id: `c${i}`,
+          internalId: pending[i] ? `pending:acc${i}` : `spc_${i}`,
           name: `c${i}`,
           customName: null,
           picture: null,
@@ -170,6 +176,20 @@ test('no link once all agreed accounts are connected', async () => {
 test('a disconnected account does not count, it can be reconnected', async () => {
   const { service, clipper } = connectSetup([false, true], 2);
   await service.connectUrl('org', clipper, 'tiktok');
+});
+
+test('an account that is not connected yet does not count', async () => {
+  const { service, clipper, links } = connectSetup([false, false], 2, [
+    false,
+    true,
+  ]);
+  await service.connectUrl('org', clipper, 'tiktok');
+  assert.deepEqual(links, ['clipper']);
+  const { channels } = await service.ownChannels('org', clipper);
+  assert.deepEqual(
+    channels.map((c) => c.pending),
+    [false, true]
+  );
 });
 
 test('only TikTok can be connected from the posting page', async () => {

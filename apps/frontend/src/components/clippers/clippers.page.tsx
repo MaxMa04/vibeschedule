@@ -65,7 +65,7 @@ interface PayChannel {
   name: string;
   picture: string;
   identifier: string;
-  state: 'active' | 'disconnected' | 'deleted';
+  state: 'active' | 'pending' | 'disconnected' | 'deleted';
   /** the setting, null: not paid */
   monthlyFeeCents: number | null;
   postsPerDay: number;

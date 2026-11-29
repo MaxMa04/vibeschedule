@@ -22,6 +22,7 @@ import {
   RotateCcwIcon,
   Trash2Icon,
   TriangleAlertIcon,
+  UnplugIcon,
   UserRoundCogIcon,
   UserRoundIcon,
   UsersIcon,
@@ -644,7 +645,8 @@ export const ProfileSheet: FC<{
                 </Field>
               </FieldGroup>
               <TaskEditor account={account} onSaved={onSaved} />
-              {!account.channel && account.plan.stage !== 'connect' && (
+              {(!account.channel || account.channel.pending) &&
+                account.plan.stage !== 'connect' && (
                 <div className="flex flex-col gap-1">
                   <Button
                     type="button"
@@ -660,7 +662,8 @@ export const ProfileSheet: FC<{
                   </p>
                 </div>
               )}
-              {(account.createdDay || account.channel) && (
+              {(account.createdDay ||
+                (account.channel && !account.channel.pending)) && (
                 <AlertDialog>
                   <AlertDialogTrigger
                     render={
@@ -737,12 +740,18 @@ const AccountRow: FC<{ account: OnboardingAccount; onEdit: () => void }> = ({
             : t('start_account', { number: account.position + 1 })}
         </span>
         <span className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
-          {account.channel && (
-            <span className="flex min-w-0 items-center gap-1">
-              <LinkIcon className="size-3.5 shrink-0" />
-              <span className="truncate">{account.channel.name}</span>
-            </span>
-          )}
+          {account.channel &&
+            (account.channel.pending ? (
+              <span className="flex items-center gap-1">
+                <UnplugIcon className="size-3.5 shrink-0" />
+                {t('channel_pending')}
+              </span>
+            ) : (
+              <span className="flex min-w-0 items-center gap-1">
+                <LinkIcon className="size-3.5 shrink-0" />
+                <span className="truncate">{account.channel.name}</span>
+              </span>
+            ))}
           {profile.topic && <span className="truncate">{profile.topic}</span>}
           {plan.stage === 'warmup' && (
             <span className="tabular-nums">

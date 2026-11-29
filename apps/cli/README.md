@@ -36,13 +36,13 @@ vibeschedule auth:check
 | Befehl | Zweck |
 | --- | --- |
 | `auth:check` | Schlüssel prüfen, zeigt API-URL und Anzahl Kanäle |
-| `integrations:list [--app <id>] [--user <nutzer-id>] [--no-clippers]` | Verbundene Kanäle mit ID, Plattform (`identifier`), App, `manualOnly` und den zuständigen Nutzern (`users`). `--app none` zeigt Kanäle ohne App |
+| `integrations:list [--app <id>] [--user <nutzer-id>] [--no-clippers]` | Kanäle mit ID, Plattform (`identifier`), App, `manualOnly`, `pending` und den zuständigen Nutzern (`users`). `pending: true` ist der Kanal eines Clipper-Accounts, der noch nicht verbunden ist: Posts darauf gehen nur manuell und bleiben beim Verbinden am Kanal. `--app none` zeigt Kanäle ohne App |
 | `integrations:app <kanal-id> <app>` | App eines Kanals setzen (App-ID oder Name), `none` entfernt sie |
 | `integrations:users <kanal-id> <nutzer>` | Zuständige eines Kanals setzen, ersetzt die bisherigen. Nutzer-IDs oder E-Mails kommagetrennt, `none` für keine. Ein Clipper darunter stellt den Kanal auf „Nur manuell“ |
 | `users:list` | Nutzer des Workspace mit ID, Name, E-Mail und Rolle (`ADMIN`, `USER`, `CLIPPER`) |
 | `users:create <email> --name <name> --password-file <datei> [--role CLIPPER] [--accounts 3]` | Zugang anlegen (Standardrolle `CLIPPER`, `--accounts`: wie viele TikTok-Accounts er verbinden darf). Das Passwort kommt aus einer Datei, damit es nicht in der Shell-History landet |
 | `clippers:accounts <nutzer> <anzahl>` | Wie viele Accounts ein Clipper verbinden darf (ID oder E-Mail). Verbundene, nicht getrennte Accounts zählen |
-| `clippers:onboarding [nutzer]` | Onboarding-Accounts aller Clipper oder eines Clippers (ID oder E-Mail): Betreuer (`manager`), allgemeine Aufgaben (`tasks`), was heute offen ist (`todo.open`, `todo.waitingForUs`), je Account die ID, das vergebene Profil, die App mit Brief (`app`), Stand (`plan.stage`), was heute dran ist (`todo`: `open` mit Schritt, `locked` mit Grund und Tag, `post` mit `posted`/`due` von heute), verbundener Kanal (`channel`, `channel.username` ist der TikTok-Anzeigename), Aufgaben (`tasks`, `openTasks` für den Clipper, `teamTasks` für uns), `rebrand` (Kanal trägt noch nicht das vergebene Profil) |
+| `clippers:onboarding [nutzer]` | Onboarding-Accounts aller Clipper oder eines Clippers (ID oder E-Mail): Betreuer (`manager`), allgemeine Aufgaben (`tasks`), was heute offen ist (`todo.open`, `todo.waitingForUs`), je Account die ID, das vergebene Profil, die App mit Brief (`app`), Stand (`plan.stage`), was heute dran ist (`todo`: `open` mit Schritt, `locked` mit Grund und Tag, `post` mit `posted`/`due` von heute), Kanal (`channel`, ab dem Anlegen des Accounts da; `channel.pending: true` heißt noch nicht verbunden, `channel.username` ist dann der vergebene Username, sonst der TikTok-Anzeigename), Aufgaben (`tasks`, `openTasks` für den Clipper, `teamTasks` für uns), `rebrand` (Kanal trägt noch nicht das vergebene Profil) |
 | `clippers:account <account-id>` | Ein Onboarding-Account wie in `clippers:onboarding` |
 | `clippers:profile <account-id> [--name] [--username] [--bio] [--topic] [--search-terms <a,b>] [--avatar <datei>] [--app <app>]` | Profil setzen, das der Clipper für den Account bekommt. `--app` (ID oder Name, `none` entfernt sie): App des Accounts, der Clipper sieht ihren Brief; ein verbundener Kanal bekommt dieselbe App. Was fehlt, bleibt, `""` leert ein Feld. Ändern sich Name, Username, Bio oder Bild bei einem Account, der schon erstellt oder verbunden ist, entsteht automatisch die Aufgabe „Profil umstellen“ (Regel in `libraries/helpers/src/clippers/clipper.tasks.ts`) |
 | `clippers:tasks [nutzer] [--open] [--team \| --no-team]` | Aufgaben mit Clipper, Betreuer, Account (`null` bei allgemeinen) und Kanal. `--team`: nur Aufgaben für uns, `--no-team`: nur die des Clippers |
@@ -155,6 +155,13 @@ vibeschedule clippers:profile <account-id> --name Ethan --username ethanbulking 
   --bio "19 · skinny → strong · bulking diary" --topic "Zunehmen / Gym" \
   --search-terms "weight gain,bulking,gym food" --avatar ./ethan.jpg
 vibeschedule clippers:tasks clipping.anna@vibelabs.to --open    # „Profil umstellen“ ist da
+```
+
+Posts für einen Clipper-Account gleich einplanen, auch bevor er verbunden ist: Jeder Onboarding-Account hat ab dem Anlegen einen Kanal (`channel.id`, bis zum Verbinden `channel.pending: true`). Beim Verbinden wird genau dieser Kanal zum TikTok-Account, die Posts bleiben daran:
+
+```bash
+vibeschedule clippers:onboarding clipping.anna@vibelabs.to   # accounts[].channel.id
+vibeschedule posts:create --manual -c "Caption" -m <url1>,<url2> -i <channel.id> -s 2026-12-01T18:00:00Z
 ```
 
 Gesammelte Inspiration mit dem Agent durchgehen: offene Links einer App holen, jedes Video ansehen, dann einem bestehenden Format zuordnen, ein neues anlegen oder verwerfen:

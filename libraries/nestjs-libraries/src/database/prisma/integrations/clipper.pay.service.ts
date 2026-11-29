@@ -1,3 +1,4 @@
+import { isPendingChannel } from '@vibeschedule/helpers/channels/pending.channel';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { IntegrationRepository } from '@vibeschedule/nestjs-libraries/database/prisma/integrations/integration.repository';
 import { OrganizationRepository } from '@vibeschedule/nestjs-libraries/database/prisma/organizations/organization.repository';
@@ -65,6 +66,7 @@ export class ClipperPayService {
         continue;
       }
       const ended = !!channel.deletedAt || channel.disabled;
+      const pending = isPendingChannel(channel);
       const bill = clipperBilling({
         month: wanted,
         today,
@@ -82,7 +84,7 @@ export class ClipperPayService {
       if (!entry) {
         continue;
       }
-      if (!ended) {
+      if (!ended && !pending) {
         entry.connected++;
       }
       entry.channels.push({
@@ -94,6 +96,8 @@ export class ClipperPayService {
           ? 'deleted'
           : channel.disabled
           ? 'disconnected'
+          : pending
+          ? 'pending'
           : 'active',
         ...bill,
         // the setting, bill.feeCents is the share of it for this month

@@ -14,6 +14,7 @@ import { TeamUser } from '@vibeschedule/helpers/channels/channel.filter';
 import { SessionUser } from '@vibeschedule/nestjs-libraries/user/user.from.request';
 import { DEFAULT_MONTHLY_FEE_CENTS } from '@vibeschedule/helpers/clippers/clipper.billing';
 import { ClipperOnboardingService } from '@vibeschedule/nestjs-libraries/database/prisma/clippers/clipper.onboarding.service';
+import { isPendingChannel } from '@vibeschedule/helpers/channels/pending.channel';
 
 // clippers connect their own accounts, only where we post by hand
 const CLIPPER_PLATFORMS = ['tiktok'];
@@ -78,6 +79,8 @@ export class ChannelUsersService {
         picture: c.picture,
         identifier: c.providerIdentifier,
         disabled: c.disabled,
+        // an onboarding account that is not connected yet
+        pending: isPendingChannel(c),
       })),
       maxAccounts:
         member?.role === Role.CLIPPER ? member.clipperAccounts : null,
@@ -97,7 +100,7 @@ export class ChannelUsersService {
     }
 
     const { channels, maxAccounts } = await this.ownChannels(orgId, user);
-    const connected = channels.filter((c) => !c.disabled).length;
+    const connected = channels.filter((c) => !c.disabled && !c.pending).length;
     if (maxAccounts !== null && connected >= maxAccounts) {
       throw new BadRequestException(
         `Du hast schon alle ${maxAccounts} Accounts verbunden. Für einen weiteren schreib Max.`

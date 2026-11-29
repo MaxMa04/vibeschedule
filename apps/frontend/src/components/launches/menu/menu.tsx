@@ -53,7 +53,7 @@ export const Menu: FC<{
   const createPost = useCreatePost();
   const user = useUser();
   const setResponsible = useResponsibleSheet();
-  const { id, disabled, manualOnly } = integration;
+  const { id, disabled, manualOnly, pending } = integration;
   const reload = useCallback(() => onChange(false), [onChange]);
 
   const preferences = useCallback(() => {
@@ -228,7 +228,7 @@ export const Menu: FC<{
                 {t('responsible_set')}
               </DropdownMenuItem>
             )}
-            {user?.role === 'ADMIN' && (
+            {user?.role === 'ADMIN' && !pending && (
               <DropdownMenuItem onClick={toggleManualOnly}>
                 {manualOnly ? <ZapIcon /> : <SmartphoneIcon />}
                 {manualOnly

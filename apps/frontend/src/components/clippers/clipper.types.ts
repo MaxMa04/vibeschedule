@@ -48,6 +48,8 @@ export interface OnboardingAccount {
     username: string | null;
     picture: string | null;
     disabled: boolean;
+    /** not connected yet: posts can be planned on it, they wait on /manual */
+    pending: boolean;
   } | null;
   usernameMismatch: boolean;
   /** connected before the onboarding, still to be switched to our profile */
