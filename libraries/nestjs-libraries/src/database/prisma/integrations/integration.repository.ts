@@ -7,8 +7,10 @@ import {
   channelWhere,
 } from '@vibeschedule/nestjs-libraries/database/prisma/integrations/channel.filter';
 import { TeamUser } from '@vibeschedule/helpers/channels/channel.filter';
+import { randomUUID } from 'crypto';
 import {
-  PENDING_PREFIX,
+  NOT_AT_PFM_PREFIXES,
+  offlineInternalId,
   pendingInternalId,
 } from '@vibeschedule/helpers/channels/pending.channel';
 
@@ -136,7 +138,34 @@ export class IntegrationRepository {
     return count > 0;
   }
 
-  // a pending channel was never at PfM, it is not missing there
+  // a channel without a connection (pending.channel.ts), posted by hand only;
+  // whoever makes it is responsible for it
+  createOffline(
+    org: string,
+    data: {
+      providerIdentifier: string;
+      name: string;
+      profile: string | null;
+      handle: string | null;
+      picture: string | null;
+      appId: string | null;
+      userId: string | null;
+    }
+  ) {
+    const { userId, ...fields } = data;
+    return this._integration.model.integration.create({
+      data: {
+        ...fields,
+        organizationId: org,
+        internalId: offlineInternalId(randomUUID()),
+        manualOnly: true,
+        ...(userId ? { users: { create: [{ userId }] } } : {}),
+      },
+      select: { id: true },
+    });
+  }
+
+  // a pending or offline channel was never at PfM, it is not missing there
   async disableMissing(org: string, connectedIds: string[]) {
     const { count } = await this._integration.model.integration.updateMany({
       where: {
@@ -144,7 +173,9 @@ export class IntegrationRepository {
         deletedAt: null,
         disabled: false,
         internalId: { notIn: connectedIds },
-        NOT: { internalId: { startsWith: PENDING_PREFIX } },
+        NOT: NOT_AT_PFM_PREFIXES.map((prefix) => ({
+          internalId: { startsWith: prefix },
+        })),
       },
       data: { disabled: true },
     });

@@ -51,6 +51,8 @@ export interface Integrations {
   manualOnly?: boolean;
   // a clipper's onboarding account that is not connected yet
   pending?: boolean;
+  // a channel without a connection, posted by hand (e.g. on a cloud phone)
+  offline?: boolean;
   display: string;
   identifier: string;
   type: string;

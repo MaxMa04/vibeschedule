@@ -26,6 +26,11 @@ import { ManualOnlyDto } from '@vibeschedule/nestjs-libraries/dtos/integrations/
 import { AdminGuard } from '@vibeschedule/backend/services/auth/admin.guard';
 import { ChannelUsersService } from '@vibeschedule/nestjs-libraries/database/prisma/integrations/channel.users.service';
 import { ChannelUsersDto } from '@vibeschedule/nestjs-libraries/dtos/settings/add.team.member.dto';
+import { OfflineChannelDto } from '@vibeschedule/nestjs-libraries/dtos/integrations/offline.channel.dto';
+import {
+  GetUserFromRequest,
+  SessionUser,
+} from '@vibeschedule/nestjs-libraries/user/user.from.request';
 
 @Controller('/integrations')
 export class IntegrationsController {
@@ -91,6 +96,18 @@ export class IntegrationsController {
     @Body() body: IntegrationProfileDto
   ) {
     return this._integrationService.setProfile(org.id, id, body);
+  }
+
+  // a channel without a connection (pending.channel.ts), its maker is
+  // responsible for it
+  @Post('/offline')
+  @UseGuards(AdminGuard)
+  createOffline(
+    @GetOrgFromRequest() org: Organization,
+    @GetUserFromRequest() user: SessionUser,
+    @Body() body: OfflineChannelDto
+  ) {
+    return this._integrationService.createOffline(org.id, body, user.id);
   }
 
   @Put('/:id/app')

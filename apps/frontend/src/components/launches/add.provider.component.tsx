@@ -1,7 +1,7 @@
 'use client';
 
 import React, { FC, useCallback, useMemo, useState } from 'react';
-import useSWR from 'swr';
+import useSWR, { useSWRConfig } from 'swr';
 import { toast } from 'sonner';
 import copy from 'copy-to-clipboard';
 import {
@@ -10,6 +10,7 @@ import {
   CopyIcon,
   PlusIcon,
   RefreshCwIcon,
+  SmartphoneIcon,
 } from 'lucide-react';
 import { useModals } from '@vibeschedule/frontend/components/layout/new-modal';
 import { useFetch } from '@vibeschedule/helpers/utils/custom.fetch';
@@ -38,6 +39,15 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@vibeschedule/frontend/components/ui/tooltip';
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from '@vibeschedule/frontend/components/ui/native-select';
+import { useUser } from '@vibeschedule/frontend/components/layout/user.context';
+import {
+  CHANNELS_KEY,
+  useAppList,
+} from '@vibeschedule/frontend/lib/shared-data';
 import { cn } from '@vibeschedule/frontend/lib/utils';
 
 interface CustomField {
@@ -257,10 +267,164 @@ const CustomFieldsForm: FC<{
   );
 };
 
-export const AddProviderComponent: FC = () => {
+// A channel without a connection (pending.channel.ts) for an account we post
+// to by hand where PfM does not reach, e.g. on a cloud phone: it is in the
+// calendar and on /manual, nothing of it goes to the platform
+const OfflineChannelForm: FC<{
+  social: SocialProvider[];
+  onBack: () => void;
+  close?: () => void;
+}> = ({ social, onBack, close }) => {
   const t = useT();
   const fetch = useFetch();
+  const { mutate } = useSWRConfig();
+  const { data: apps } = useAppList();
+  const [platform, setPlatform] = useState(
+    social.find((p) => p.identifier === 'tiktok')?.identifier ||
+      social[0]?.identifier ||
+      ''
+  );
+  const [name, setName] = useState('');
+  const [username, setUsername] = useState('');
+  const [appId, setAppId] = useState('');
+  const [touched, setTouched] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const missingName = !name.trim();
+
+  const submit = useCallback(
+    async (e: React.FormEvent) => {
+      e.preventDefault();
+      setTouched(true);
+      if (missingName || !platform) {
+        return;
+      }
+      setBusy(true);
+      try {
+        const response = await fetch('/integrations/offline', {
+          method: 'POST',
+          body: JSON.stringify({
+            platform,
+            name: name.trim(),
+            username: username.trim().replace(/^@+/, '') || null,
+            appId: appId || null,
+          }),
+        });
+        if (!response.ok) {
+          toast.error(t('offline_channel_failed'));
+          return;
+        }
+        toast.success(t('offline_channel_created'));
+        await mutate(CHANNELS_KEY);
+        close?.();
+      } finally {
+        setBusy(false);
+      }
+    },
+    [missingName, platform, fetch, name, username, appId, t, mutate, close]
+  );
+
+  return (
+    <form onSubmit={submit} className="flex flex-col gap-4">
+      <div className="flex items-center gap-2">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          onClick={onBack}
+          aria-label={t('calendar_back')}
+        >
+          <ArrowLeftIcon />
+        </Button>
+        <SmartphoneIcon className="size-5 text-muted-foreground" />
+        <span className="font-medium">{t('offline_channel_title')}</span>
+      </div>
+      <p className="text-sm text-muted-foreground">
+        {t('offline_channel_add_description')}
+      </p>
+      <FieldGroup className="gap-4">
+        <Field>
+          <FieldLabel htmlFor="offline-platform">
+            {t('offline_channel_platform')}
+          </FieldLabel>
+          <NativeSelect
+            id="offline-platform"
+            value={platform}
+            onChange={(e) => setPlatform(e.target.value)}
+            className="w-full"
+          >
+            {social.map((p) => (
+              <NativeSelectOption key={p.identifier} value={p.identifier}>
+                {p.name}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </Field>
+        <Field data-invalid={(touched && missingName) || undefined}>
+          <FieldLabel htmlFor="offline-name">
+            {t('offline_channel_name')}
+          </FieldLabel>
+          <Input
+            id="offline-name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            autoComplete="off"
+            aria-invalid={(touched && missingName) || undefined}
+            className="h-10 md:h-9"
+          />
+          {touched && missingName && (
+            <FieldError>{t('offline_channel_name_missing')}</FieldError>
+          )}
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="offline-username">
+            {t('offline_channel_username')}
+          </FieldLabel>
+          <InputGroup className="h-10 md:h-9">
+            <InputGroupAddon>@</InputGroupAddon>
+            <InputGroupInput
+              id="offline-username"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              autoComplete="off"
+            />
+          </InputGroup>
+          <FieldDescription>{t('offline_channel_username_hint')}</FieldDescription>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="offline-app">{t('offline_channel_app')}</FieldLabel>
+          <NativeSelect
+            id="offline-app"
+            value={appId}
+            onChange={(e) => setAppId(e.target.value)}
+            className="w-full"
+          >
+            <NativeSelectOption value="">
+              {t('offline_channel_no_app')}
+            </NativeSelectOption>
+            {(apps || []).map((app) => (
+              <NativeSelectOption key={app.id} value={app.id}>
+                {app.name}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </Field>
+      </FieldGroup>
+      <Button type="submit" disabled={busy} className="h-10 md:h-9">
+        {busy && <Spinner data-icon="inline-start" />}
+        {t('offline_channel_create')}
+      </Button>
+    </form>
+  );
+};
+
+export const AddProviderComponent: FC<{ close?: () => void }> = ({
+  close,
+}) => {
+  const t = useT();
+  const fetch = useFetch();
+  const user = useUser();
   const connectUrl = useConnectUrl();
+  const [offline, setOffline] = useState(false);
   const [selected, setSelected] = useState<SocialProvider | null>(null);
   const [connecting, setConnecting] = useState<string | null>(null);
   const [share, setShare] = useState(false);
@@ -310,6 +474,16 @@ export const AddProviderComponent: FC = () => {
     );
   }
 
+  if (offline) {
+    return (
+      <OfflineChannelForm
+        social={social}
+        onBack={() => setOffline(false)}
+        close={close}
+      />
+    );
+  }
+
   return (
     <div className="flex flex-col gap-3">
       <p className="text-sm text-muted-foreground">
@@ -356,6 +530,24 @@ export const AddProviderComponent: FC = () => {
               </button>
             ))}
       </div>
+      {user?.role === 'ADMIN' && (
+        <button
+          type="button"
+          onClick={() => setOffline(true)}
+          disabled={!!connecting || isLoading}
+          className="flex items-center gap-3 rounded-lg border border-dashed p-3 text-start transition-colors outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-60"
+        >
+          <SmartphoneIcon className="size-5 shrink-0 text-muted-foreground" />
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-medium">
+              {t('offline_channel_add')}
+            </span>
+            <span className="block text-xs text-muted-foreground">
+              {t('offline_channel_add_hint')}
+            </span>
+          </span>
+        </button>
+      )}
     </div>
   );
 };
@@ -368,7 +560,7 @@ export const useAddProvider = () => {
       title: t('add_channel'),
       size: 'lg',
       withCloseButton: true,
-      children: <AddProviderComponent />,
+      children: (close) => <AddProviderComponent close={close} />,
     });
   }, [modal, t]);
 };
