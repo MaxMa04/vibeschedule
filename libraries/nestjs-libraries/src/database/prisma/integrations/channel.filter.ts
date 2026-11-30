@@ -71,11 +71,12 @@ export function channelWhere(
 }
 
 /**
- * The channels on the team's list of posts to post by hand: a clipper posts
- * their channels themselves, so those only show for someone responsible too.
+ * The channels on the team's list of posts to post by hand: the ones the
+ * user is responsible for and the ones nobody is responsible for. Someone
+ * else's channels, a clipper's too, stay with that person.
  */
 export function manualListWhere(userId: string): Prisma.IntegrationWhereInput {
   return {
-    OR: [{ users: { some: { userId } } }, { users: { none: clipper() } }],
+    OR: [{ users: { some: { userId } } }, { users: { none: {} } }],
   };
 }

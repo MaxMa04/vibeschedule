@@ -70,8 +70,8 @@ test('app, user and clippers combine', () => {
   );
 });
 
-test('the team posts by hand on channels without a clipper or their own', () => {
+test('the team posts by hand on their own channels and on unassigned ones', () => {
   assert.deepEqual(manualListWhere('u1'), {
-    OR: [{ users: { some: { userId: 'u1' } } }, { users: { none: clipper() } }],
+    OR: [{ users: { some: { userId: 'u1' } } }, { users: { none: {} } }],
   });
 });
