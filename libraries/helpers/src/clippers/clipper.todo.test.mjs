@@ -82,7 +82,6 @@ const teamAccount = (over = {}) => ({
   id: 'acc',
   todo: running,
   rebrand: false,
-  usernameMismatch: false,
   tasks: [],
   ...over,
 });
@@ -127,12 +126,10 @@ test('missing profiles, rebrands and the wrong account are ours to fix', () => {
         rebrand: true,
         tasks: [task({ kind: 'PROFILE', forTeam: false })],
       }),
-      teamAccount({ id: 'd', usernameMismatch: true }),
     ],
   });
   assert.deepEqual(result, [
     { kind: 'profile', accountId: 'a' },
     { kind: 'rebrand', accountId: 'b' },
-    { kind: 'mismatch', accountId: 'd' },
   ]);
 });

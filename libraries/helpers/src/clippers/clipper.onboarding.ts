@@ -248,25 +248,33 @@ export const onboardingDone = (plans: AccountPlan[], payoutDone: boolean) =>
 export const normalizeUsername = (value?: string | null) =>
   (value || '').trim().replace(/^@+/, '').toLowerCase();
 
-export type ProfileCheck = 'ok' | 'rebrand' | 'mismatch';
+export type ProfileCheck = 'ok' | 'rebrand';
 
-// Does the connected TikTok account carry the profile we handed out? Post for
-// Me reports the TikTok display name as the channel's username, so it counts
-// when it equals our name or our username. A channel that came to the account
-// without the clipper creating it here (connected before the onboarding
-// existed) still has to be switched over to our profile: 'rebrand'. One the
-// clipper created and connected through the onboarding is the wrong account.
+// Does a connected TikTok account still have to switch to the profile we
+// handed out? Only one that came to the account without the clipper creating
+// it here (connected before the onboarding existed): 'rebrand'. An account
+// created through the onboarding stays as the clipper named it, vibeschedule
+// shows its real name and handle. Post for Me reports the display name, the
+// handle comes from the feed (channel.handle.ts); either one matching our
+// name or username counts.
 export const profileCheck = (
-  channelProfile: string | null | undefined,
+  channel: { profile?: string | null; handle?: string | null },
   profile: { name?: string | null; username?: string | null },
   createdHere: boolean
 ): ProfileCheck => {
-  const connected = normalizeUsername(channelProfile);
+  const connected = [channel.profile, channel.handle]
+    .map((value) => normalizeUsername(value))
+    .filter(Boolean);
   const expected = [profile.username, profile.name]
     .map((value) => normalizeUsername(value))
     .filter(Boolean);
-  if (!connected || !expected.length || expected.includes(connected)) {
+  if (
+    createdHere ||
+    !connected.length ||
+    !expected.length ||
+    connected.some((value) => expected.includes(value))
+  ) {
     return 'ok';
   }
-  return createdHere ? 'mismatch' : 'rebrand';
+  return 'rebrand';
 };

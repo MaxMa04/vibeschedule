@@ -158,7 +158,8 @@ test('every account has a pending channel before it is connected', async () => {
   assert.equal(first.plan.stage, 'connect');
   assert.equal(first.channel?.id, 'ch-acc0');
   assert.equal(first.channel?.pending, true);
-  assert.equal(first.usernameMismatch, false);
+  assert.equal(first.rebrand, false);
+  assert.equal(first.channel?.url, null);
 
   // a second load changes nothing
   await service.state('org', clipper);

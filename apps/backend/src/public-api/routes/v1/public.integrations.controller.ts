@@ -26,6 +26,8 @@ import { streamUploadOptions } from '@vibeschedule/nestjs-libraries/upload/multe
 import { assertValidPosts } from '@vibeschedule/backend/api/routes/posts.validation.exception';
 import { analyticsDays } from '@vibeschedule/backend/api/routes/analytics.controller';
 import { IntegrationAppDto } from '@vibeschedule/nestjs-libraries/dtos/integrations/app.dto';
+import { IntegrationHandleDto } from '@vibeschedule/nestjs-libraries/dtos/integrations/integration.handle.dto';
+import { channelUrl } from '@vibeschedule/helpers/channels/channel.handle';
 import {
   AddTeamMemberDto,
   ChannelUsersDto,
@@ -112,6 +114,9 @@ export class PublicIntegrationsController {
       // posts here (by hand), they stay when it gets connected
       pending: isPendingChannel(integration),
       profile: integration.profile,
+      // the real @ (PfM's profile is only the display name) and its page
+      handle: integration.handle,
+      url: channelUrl(integration.providerIdentifier, integration.handle),
       app: integration.app
         ? { id: integration.app.id, name: integration.app.name }
         : null,
@@ -126,6 +131,16 @@ export class PublicIntegrationsController {
     @Body() body: IntegrationAppDto
   ) {
     return this._integrationService.setApp(org.id, id, body.appId || null);
+  }
+
+  // the @ on the platform: "@name", "name" or a profile link, "none" clears
+  @Put('/integrations/:id/handle')
+  setHandle(
+    @GetOrgFromRequest() org: Organization,
+    @Param('id') id: string,
+    @Body() body: IntegrationHandleDto
+  ) {
+    return this._integrationService.setHandle(org.id, id, body.handle);
   }
 
   // a clipper among the users makes the channel manual-only

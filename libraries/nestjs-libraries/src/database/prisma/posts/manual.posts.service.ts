@@ -312,6 +312,9 @@ export class ManualPostsService {
         cursor,
         limit: 50,
       });
+      if (!page) {
+        this._integrationService.learnHandle(integration.internalId, data);
+      }
       feed.push(...data);
       if (!meta.next) {
         break;

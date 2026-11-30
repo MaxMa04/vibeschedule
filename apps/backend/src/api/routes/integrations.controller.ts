@@ -16,6 +16,7 @@ import { IntegrationService } from '@vibeschedule/nestjs-libraries/database/pris
 import { PostsService } from '@vibeschedule/nestjs-libraries/database/prisma/posts/posts.service';
 import { IntegrationTimeDto } from '@vibeschedule/nestjs-libraries/dtos/integrations/integration.time.dto';
 import { IntegrationNameDto } from '@vibeschedule/nestjs-libraries/dtos/integrations/integration.name.dto';
+import { IntegrationHandleDto } from '@vibeschedule/nestjs-libraries/dtos/integrations/integration.handle.dto';
 import { IntegrationAppDto } from '@vibeschedule/nestjs-libraries/dtos/integrations/app.dto';
 import { ManualOnlyDto } from '@vibeschedule/nestjs-libraries/dtos/integrations/manual.only.dto';
 import { AdminGuard } from '@vibeschedule/backend/services/auth/admin.guard';
@@ -96,6 +97,16 @@ export class IntegrationsController {
     @Body() body: IntegrationNameDto
   ) {
     return this._integrationService.updateCustomName(org.id, id, body.name);
+  }
+
+  // the @ on the platform, PfM reports only the display name
+  @Put('/:id/handle')
+  setHandle(
+    @GetOrgFromRequest() org: Organization,
+    @Param('id') id: string,
+    @Body() body: IntegrationHandleDto
+  ) {
+    return this._integrationService.setHandle(org.id, id, body.handle);
   }
 
   // nothing of a manual-only channel goes to PfM, people post it themselves

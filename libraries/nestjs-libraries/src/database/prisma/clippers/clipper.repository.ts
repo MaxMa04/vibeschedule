@@ -42,6 +42,8 @@ const accountSelect = {
       name: true,
       customName: true,
       profile: true,
+      handle: true,
+      providerIdentifier: true,
       picture: true,
       disabled: true,
       deletedAt: true,
@@ -372,6 +374,18 @@ export class ClipperRepository {
       await this._integrationFormat.model.integrationFormat.createMany({
         data: formats.map((format) => ({ ...format, integrationId: channelId })),
         skipDuplicates: true,
+      });
+    }
+    // a handle entered before connecting, until the feed tells the real one
+    const { handle } =
+      (await this._integration.model.integration.findUnique({
+        where: { id: pendingId },
+        select: { handle: true },
+      })) || {};
+    if (handle) {
+      await this._integration.model.integration.updateMany({
+        where: { id: channelId, handle: null },
+        data: { handle },
       });
     }
     // cascades its responsible users and formats

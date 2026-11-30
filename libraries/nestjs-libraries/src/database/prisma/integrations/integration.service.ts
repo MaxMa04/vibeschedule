@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import {
@@ -20,6 +21,11 @@ import {
   isPendingChannel,
   pendingInternalId,
 } from '@vibeschedule/helpers/channels/pending.channel';
+import {
+  channelUrl,
+  handleFromFeed,
+  normalizeHandle,
+} from '@vibeschedule/helpers/channels/channel.handle';
 import { ChannelFilter } from '@vibeschedule/nestjs-libraries/database/prisma/integrations/channel.filter';
 import { IntegrationTimeDto } from '@vibeschedule/nestjs-libraries/dtos/integrations/integration.time.dto';
 import {
@@ -77,6 +83,7 @@ export class IntegrationService {
     private _pfmClient: PfmClient
   ) {}
 
+  private readonly _logger = new Logger(IntegrationService.name);
   private _feedCache = new Map<
     string,
     { since: number; at: number; posts: Promise<PfmFeedPost[]> }
@@ -204,6 +211,8 @@ export class IntegrationService {
             ? { customFields: platform.customFields }
             : {}),
           display: p.profile,
+          handle: p.handle,
+          url: channelUrl(p.providerIdentifier, p.handle),
           time: JSON.parse(p.postingTimes),
           app: p.app ? { id: p.app.id, name: p.app.name } : null,
           users: toTeamUsers(p.users),
@@ -235,6 +244,30 @@ export class IntegrationService {
 
   updateCustomName(org: string, id: string, name: string) {
     return this._integrationRepository.updateCustomName(org, id, name);
+  }
+
+  // the @ of the channel by hand (channel.handle.ts); empty or "none" clears it
+  async setHandle(org: string, id: string, value: string) {
+    await this.getIntegrationOrThrow(org, id);
+    const cleared = !value.trim() || value.trim().toLowerCase() === 'none';
+    const handle = cleared ? null : normalizeHandle(value);
+    if (!cleared && !handle) {
+      throw new BadRequestException('Kein gültiger Handle');
+    }
+    await this._integrationRepository.setHandle(org, id, handle);
+    return { id, handle };
+  }
+
+  // The links of a channel's posts carry its real @ (PfM reports only the
+  // display name), so every feed read keeps the handle up to date
+  learnHandle(internalId: string, feed: PfmFeedPost[]) {
+    const handle = handleFromFeed(feed);
+    if (!handle) {
+      return;
+    }
+    this._integrationRepository
+      .learnHandle(internalId, handle)
+      .catch((err) => this._logger.warn(`Saving handle failed: ${err}`));
   }
 
   async setApp(org: string, id: string, appId: string | null) {
@@ -381,6 +414,9 @@ export class IntegrationService {
         cursor,
         limit: 50,
       });
+      if (!page) {
+        this.learnHandle(internalId, data);
+      }
       posts.push(
         ...data.filter(
           (p) => p.posted_at && !dayjs.utc(p.posted_at).isBefore(since)

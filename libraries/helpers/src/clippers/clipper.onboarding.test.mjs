@@ -133,18 +133,19 @@ test('usernames compare without @ and case', () => {
   assert.equal(normalizeUsername(null), '');
 });
 
-test('the TikTok display name counts as the handed-out profile', () => {
+test('the TikTok display name or the handle counts as the handed-out profile', () => {
   const profile = { name: 'Ethan', username: 'ethanbulking' };
-  assert.equal(profileCheck('Ethan', profile, true), 'ok');
-  assert.equal(profileCheck('@EthanBulking', profile, true), 'ok');
-  assert.equal(profileCheck(null, profile, true), 'ok');
-  assert.equal(profileCheck('Kira', { name: null, username: null }, false), 'ok');
+  assert.equal(profileCheck({ profile: 'Ethan' }, profile, false), 'ok');
+  assert.equal(profileCheck({ profile: '@EthanBulking' }, profile, false), 'ok');
+  assert.equal(profileCheck({ profile: 'itsliv', handle: 'ethanbulking' }, profile, false), 'ok');
+  assert.equal(profileCheck({ profile: null }, profile, false), 'ok');
+  assert.equal(profileCheck({ profile: 'Kira' }, { name: null, username: null }, false), 'ok');
 });
 
-test('an account from before the onboarding gets switched over, a new one is the wrong account', () => {
-  const profile = { name: 'Ethan', username: 'ethanbulking' };
-  assert.equal(profileCheck('Kira', profile, false), 'rebrand');
-  assert.equal(profileCheck('Kira', profile, true), 'mismatch');
+test('an account from before the onboarding gets switched over, a new one keeps its own name', () => {
+  const profile = { name: 'Deniz', username: 'deniz.gainz' };
+  assert.equal(profileCheck({ profile: 'Kira' }, profile, false), 'rebrand');
+  assert.equal(profileCheck({ profile: 'jonas', handle: 'sjonss' }, profile, true), 'ok');
 });
 
 test('an account set up outside the app can be connected today, the next one created today', () => {

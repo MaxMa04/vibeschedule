@@ -172,6 +172,22 @@ export class IntegrationRepository {
     });
   }
 
+  setHandle(org: string, id: string, handle: string | null) {
+    return this._integration.model.integration.update({
+      select: { id: true },
+      where: { id, organizationId: org },
+      data: { handle },
+    });
+  }
+
+  // the handle seen in the channel's feed, for every workspace that has it
+  learnHandle(internalId: string, handle: string) {
+    return this._integration.model.integration.updateMany({
+      where: { internalId, OR: [{ handle: null }, { handle: { not: handle } }] },
+      data: { handle },
+    });
+  }
+
   setApp(org: string, id: string, appId: string | null) {
     return this._integration.model.integration.update({
       select: { id: true },

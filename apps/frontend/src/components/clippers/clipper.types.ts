@@ -45,13 +45,17 @@ export interface OnboardingAccount {
   channel: {
     id: string;
     name: string;
+    /** PfM's name for the account: the TikTok display name */
     username: string | null;
+    /** the real @ without @, from the feed or entered by hand */
+    handle: string | null;
+    /** the account's TikTok page, once the handle is known */
+    url: string | null;
     picture: string | null;
     disabled: boolean;
     /** not connected yet: posts can be planned on it, they wait on /manual */
     pending: boolean;
   } | null;
-  usernameMismatch: boolean;
   /** connected before the onboarding, still to be switched to our profile */
   rebrand: boolean;
 }
