@@ -19,6 +19,7 @@ import {
   isPendingChannel,
   pendingInternalId,
 } from '@vibeschedule/helpers/channels/pending.channel';
+import { channelUrl } from '@vibeschedule/helpers/channels/channel.handle';
 import {
   AccountPlan,
   AccountTaskKey,
@@ -304,23 +305,20 @@ export class ClipperOnboardingService {
       channel: channel && {
         id: channel.id,
         name: channel.customName || channel.name,
+        // PfM's name for the account: the TikTok display name
         username: channel.profile,
+        // the real @ and the account's page, once known (channel.handle.ts)
+        handle: channel.handle,
+        url: channelUrl(channel.providerIdentifier, channel.handle),
         picture: channel.picture,
         disabled: channel.disabled,
         // not connected yet: posts can be planned, they wait on /manual
         pending: !connected,
       },
-      ...(() => {
-        const check = connected
-          ? profileCheck(connected.profile, account, !!account.createdOn)
-          : 'ok';
-        return {
-          // the clipper created and connected a different account
-          usernameMismatch: check === 'mismatch',
-          // connected before the onboarding: switch it to our profile
-          rebrand: check === 'rebrand',
-        };
-      })(),
+      // connected before the onboarding: switch it to our profile
+      rebrand:
+        !!connected &&
+        profileCheck(connected, account, !!account.createdOn) === 'rebrand',
     };
   }
 

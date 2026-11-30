@@ -54,6 +54,10 @@ import type {
   OnboardingAccount,
   OnboardingClipper,
 } from '@vibeschedule/frontend/components/clippers/clipper.types';
+import {
+  AccountAvatar,
+  accountLabel,
+} from '@vibeschedule/frontend/components/clippers/account.identity';
 import { Alert, AlertTitle } from '@vibeschedule/frontend/components/ui/alert';
 import { Badge } from '@vibeschedule/frontend/components/ui/badge';
 import { Button } from '@vibeschedule/frontend/components/ui/button';
@@ -116,11 +120,6 @@ const GENERAL = 'general';
 
 const nameOf = (person: { name: string | null; email: string }) =>
   person.name || person.email;
-
-const accountName = (account: OnboardingAccount, t: T) =>
-  account.profile.username
-    ? `@${account.profile.username}`
-    : t('start_account', { number: account.position + 1 });
 
 // what the clipper has to do today on the account, in one line
 const todoText = (todo: AccountToDo, today: string, t: T) => {
@@ -408,7 +407,7 @@ const AddTask: FC<{ clipper: OnboardingClipper; onSaved: () => void }> = ({
     { value: GENERAL, label: t('tasks_general') },
     ...clipper.accounts.map((account) => ({
       value: account.id,
-      label: accountName(account, t),
+      label: accountLabel(account, t),
     })),
   ];
 
@@ -501,21 +500,11 @@ const AccountItem: FC<{
   return (
     <li className="flex flex-col px-4 py-3">
       <div className="flex items-center gap-3">
-        {account.profile.avatar ? (
-          <img
-            src={account.profile.avatar}
-            alt=""
-            className="size-9 shrink-0 rounded-full border object-cover"
-          />
-        ) : (
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-full border bg-muted">
-            <UserRoundIcon className="size-4 text-muted-foreground" />
-          </span>
-        )}
+        <AccountAvatar account={account} />
         <div className="flex min-w-0 flex-1 flex-col">
           <span className="flex min-w-0 items-center gap-2">
             <span className="truncate font-medium">
-              {accountName(account, t)}
+              {accountLabel(account, t)}
             </span>
             {account.app && (
               <Badge variant="outline" className="shrink-0">
@@ -646,7 +635,7 @@ const TeamToDos: FC<{
       'accountId' in todo && todo.accountId
         ? clipper.accounts.find((a) => a.id === todo.accountId)
         : undefined;
-    const where = [nameOf(clipper.user), account && accountName(account, t)]
+    const where = [nameOf(clipper.user), account && accountLabel(account, t)]
       .filter(Boolean)
       .join(' · ');
     if (todo.kind === 'task') {

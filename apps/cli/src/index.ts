@@ -98,6 +98,30 @@ yargs(hideBin(process.argv))
     }
   )
   .command(
+    'integrations:handle <id> <handle>',
+    'Echten Handle eines Kanals setzen (PfM kennt nur den Anzeigenamen)',
+    (y) =>
+      y
+        .positional('id', {
+          describe: 'Kanal-ID',
+          type: 'string',
+          demandOption: true,
+        })
+        .positional('handle', {
+          describe: '"@name", "name" oder Profil-Link, "none" entfernt ihn',
+          type: 'string',
+          demandOption: true,
+        }),
+    async (argv) => {
+      print(
+        await request(`/integrations/${enc(argv.id)}/handle`, {
+          method: 'PUT',
+          body: { handle: argv.handle },
+        })
+      );
+    }
+  )
+  .command(
     'integrations:users <id> <users>',
     'Zuständige Nutzer eines Kanals setzen (ersetzt die bisherigen)',
     (y) =>

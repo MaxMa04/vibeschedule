@@ -38,6 +38,7 @@ vibeschedule auth:check
 | `auth:check` | Schlüssel prüfen, zeigt API-URL und Anzahl Kanäle |
 | `integrations:list [--app <id>] [--user <nutzer-id>] [--no-clippers]` | Kanäle mit ID, Plattform (`identifier`), App, `manualOnly`, `pending` und den zuständigen Nutzern (`users`). `pending: true` ist der Kanal eines Clipper-Accounts, der noch nicht verbunden ist: Posts darauf gehen nur manuell und bleiben beim Verbinden am Kanal. `--app none` zeigt Kanäle ohne App |
 | `integrations:app <kanal-id> <app>` | App eines Kanals setzen (App-ID oder Name), `none` entfernt sie |
+| `integrations:handle <kanal-id> <handle>` | Echten @ eines Kanals setzen (`@name`, `name` oder Profil-Link), `none` entfernt ihn. PfM meldet nur den Anzeigenamen (`profile`), den Handle lernt vibeschedule sonst aus den Post-Links im Feed. `integrations:list` und `clippers:onboarding` zeigen `handle` und `url` (TikTok-Seite) |
 | `integrations:users <kanal-id> <nutzer>` | Zuständige eines Kanals setzen, ersetzt die bisherigen. Nutzer-IDs oder E-Mails kommagetrennt, `none` für keine. Ein Clipper darunter stellt den Kanal auf „Nur manuell“ |
 | `users:list` | Nutzer des Workspace mit ID, Name, E-Mail und Rolle (`ADMIN`, `USER`, `CLIPPER`) |
 | `users:create <email> --name <name> --password-file <datei> [--role CLIPPER] [--accounts 3]` | Zugang anlegen (Standardrolle `CLIPPER`, `--accounts`: wie viele TikTok-Accounts er verbinden darf). Das Passwort kommt aus einer Datei, damit es nicht in der Shell-History landet |

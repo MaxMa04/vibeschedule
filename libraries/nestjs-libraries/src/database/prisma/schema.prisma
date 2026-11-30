@@ -222,6 +222,10 @@ model Integration {
   customName         String?
   picture            String?
   profile            String?
+  /// the @ on the platform, without @: PfM reports only the display name, so
+  /// it comes from the links of the channel's posts or is entered by hand
+  /// (helpers/channels/channel.handle.ts)
+  handle             String?
   providerIdentifier String
   disabled           Boolean             @default(false)
   deletedAt          DateTime?

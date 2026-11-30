@@ -417,18 +417,6 @@ const AccountCard: FC<{
           onChange={onChange}
           className="rounded-lg border px-3"
         />
-        {account.usernameMismatch && (
-          <Alert variant="destructive">
-            <TriangleAlertIcon />
-            <AlertTitle>{t('start_mismatch_title')}</AlertTitle>
-            <AlertDescription>
-              {t('start_mismatch_text', {
-                connected: `@${account.channel?.username}`,
-                expected: `@${account.profile.username}`,
-              })}
-            </AlertDescription>
-          </Alert>
-        )}
         <ol className="flex flex-col">
           {account.plan.tasks.map((task) => {
             const isCurrent = task === current;

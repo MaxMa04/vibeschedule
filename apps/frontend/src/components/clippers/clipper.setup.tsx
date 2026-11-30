@@ -98,6 +98,10 @@ import { Skeleton } from '@vibeschedule/frontend/components/ui/skeleton';
 import { Spinner } from '@vibeschedule/frontend/components/ui/spinner';
 import { Textarea } from '@vibeschedule/frontend/components/ui/textarea';
 import { cn } from '@vibeschedule/frontend/lib/utils';
+import {
+  AccountAvatar,
+  accountLabel,
+} from '@vibeschedule/frontend/components/clippers/account.identity';
 
 export const SETUP_KEY = '/clippers/onboarding';
 
@@ -372,6 +376,8 @@ export const ProfileSheet: FC<{
     searchTerms: '',
     appId: NO_APP,
   });
+  // the real @ of the channel, PfM reports only the display name
+  const [handle, setHandle] = useState('');
   const [avatar, setAvatar] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -389,6 +395,7 @@ export const ProfileSheet: FC<{
       searchTerms: account.profile.searchTerms.join('\n'),
       appId: account.app?.id || NO_APP,
     });
+    setHandle(account.channel?.handle || '');
     setAvatar(account.profile.avatar);
   }, [account?.id]);
 
@@ -421,6 +428,22 @@ export const ProfileSheet: FC<{
       return;
     }
     setSaving(true);
+    const channel = account.channel;
+    const handleResponse =
+      channel && handle.trim() !== (channel.handle || '')
+        ? await fetch(`/integrations/${channel.id}/handle`, {
+            method: 'PUT',
+            body: JSON.stringify({ handle: handle.trim() }),
+          })
+        : null;
+    if (handleResponse && !handleResponse.ok) {
+      setSaving(false);
+      toaster.show(
+        (await responseMessage(handleResponse)) || t('setup_save_failed'),
+        'warning'
+      );
+      return;
+    }
     const response = await fetch(`/clippers/accounts/${account.id}`, {
       method: 'PUT',
       body: JSON.stringify({
@@ -574,6 +597,25 @@ export const ProfileSheet: FC<{
                     {t('setup_username_hint')}
                   </FieldDescription>
                 </Field>
+                {account.channel && (
+                  <Field>
+                    <FieldLabel htmlFor={`${id}-handle`}>
+                      {t('setup_handle')}
+                    </FieldLabel>
+                    <Input
+                      id={`${id}-handle`}
+                      className="h-10 md:h-8"
+                      placeholder="sjonss"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      maxLength={200}
+                      value={handle}
+                      onChange={(e) => setHandle(e.target.value)}
+                    />
+                    <FieldDescription>{t('setup_handle_hint')}</FieldDescription>
+                  </Field>
+                )}
                 <Field>
                   <FieldLabel htmlFor={`${id}-bio`}>
                     {t('start_profile_bio')}
@@ -722,23 +764,9 @@ const AccountRow: FC<{ account: OnboardingAccount; onEdit: () => void }> = ({
   const { profile, plan } = account;
   return (
     <li className="flex items-center gap-3 px-4 py-3">
-      {profile.avatar ? (
-        <img
-          src={profile.avatar}
-          alt=""
-          className="size-9 shrink-0 rounded-full border object-cover"
-        />
-      ) : (
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-full border bg-muted">
-          <UserRoundIcon className="size-4 text-muted-foreground" />
-        </span>
-      )}
+      <AccountAvatar account={account} />
       <div className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate font-medium">
-          {profile.username
-            ? `@${profile.username}`
-            : t('start_account', { number: account.position + 1 })}
-        </span>
+        <span className="truncate font-medium">{accountLabel(account, t)}</span>
         <span className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
           {account.channel &&
             (account.channel.pending ? (
@@ -746,12 +774,12 @@ const AccountRow: FC<{ account: OnboardingAccount; onEdit: () => void }> = ({
                 <UnplugIcon className="size-3.5 shrink-0" />
                 {t('channel_pending')}
               </span>
-            ) : (
+            ) : account.channel.handle ? (
               <span className="flex min-w-0 items-center gap-1">
                 <LinkIcon className="size-3.5 shrink-0" />
                 <span className="truncate">{account.channel.name}</span>
               </span>
-            ))}
+            ) : null)}
           {profile.topic && <span className="truncate">{profile.topic}</span>}
           {plan.stage === 'warmup' && (
             <span className="tabular-nums">
@@ -773,14 +801,6 @@ const AccountRow: FC<{ account: OnboardingAccount; onEdit: () => void }> = ({
                 })}
               </span>
             )}
-          {account.usernameMismatch && (
-            <span className="flex items-center gap-1 text-destructive">
-              <TriangleAlertIcon className="size-3.5" />
-              {t('setup_mismatch', {
-                username: `@${account.channel?.username}`,
-              })}
-            </span>
-          )}
         </span>
       </div>
       <Badge

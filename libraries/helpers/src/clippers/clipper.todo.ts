@@ -65,13 +65,12 @@ export const clipperToDo = (
 });
 
 // What we (the team) still have to do for a clipper: tasks marked for us,
-// profiles to hand out, connected accounts that do not carry our profile,
-// and a clipper nobody looks after yet.
+// profiles to hand out, accounts from before the onboarding that do not carry
+// our profile yet, and a clipper nobody looks after yet.
 export type TeamToDo =
   | { kind: 'task'; taskId: string; accountId: string | null }
   | { kind: 'profile'; accountId: string }
   | { kind: 'rebrand'; accountId: string }
-  | { kind: 'mismatch'; accountId: string }
   | { kind: 'manager' };
 
 interface TeamTaskLike {
@@ -88,7 +87,6 @@ export interface TeamToDoInput {
     id: string;
     todo: AccountToDo;
     rebrand: boolean;
-    usernameMismatch: boolean;
     tasks: TeamTaskLike[];
   }[];
 }
@@ -109,9 +107,6 @@ export const teamToDos = (clipper: TeamToDoInput): TeamToDo[] => [
     ...(account.rebrand &&
     !account.tasks.some((task) => task.kind === 'PROFILE' && !task.doneDay)
       ? [{ kind: 'rebrand' as const, accountId: account.id }]
-      : []),
-    ...(account.usernameMismatch
-      ? [{ kind: 'mismatch' as const, accountId: account.id }]
       : []),
     ...openTeamTasks(account.tasks, account.id),
   ]),
