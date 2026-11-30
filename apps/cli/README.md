@@ -73,6 +73,7 @@ vibeschedule auth:check
 | `posts:list [--start <iso>] [--end <iso>] [--app <id>] [--user <nutzer-id>] [--no-clippers]` | Posts im Zeitraum, Standard 30 Tage zurück bis 30 Tage voraus |
 | `posts:delete <post-id>` | Post mit allen Kanälen seiner Gruppe löschen |
 | `posts:delete-group <gruppe>` | Alle Posts einer Gruppe löschen |
+| `posts:posted <post-id> [--url <link>] [--undo]` | Manuellen Post als gepostet markieren, nachdem ihn jemand von Hand veröffentlicht hat (z. B. auf einem Cloud-Phone), wie „Gepostet“ unter „Manuell posten“. `--url` ist der Link des Posts (verknüpft bei TikTok die Zahlen), `--undo` macht ihn wieder offen |
 | `posts:find-slot <kanal-id>` | Nächster freier Zeitslot des Kanals |
 | `formats:list` | Formate mit ID, Beschreibung und den Kanälen, auf denen sie laufen (`status` ACTIVE, TESTING oder PAUSED) |
 | `formats:overview [--app <id>] [--user <nutzer-id>] [--no-clippers] [-d <tage>]` | Pro Kanal seine Formate mit Posts, Aufrufen und Likes im Zeitraum (Standard 30 Tage), dazu `feed.withoutFormat`: veröffentlichte Posts ohne Format. `--app none` zeigt Kanäle ohne App |

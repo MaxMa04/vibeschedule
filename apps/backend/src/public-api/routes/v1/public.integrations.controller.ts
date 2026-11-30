@@ -22,6 +22,8 @@ import { CreatePostDto } from '@vibeschedule/nestjs-libraries/dtos/posts/create.
 import { UploadDto } from '@vibeschedule/nestjs-libraries/dtos/media/upload.dto';
 import { GetMediaDto } from '@vibeschedule/nestjs-libraries/dtos/media/get.media.dto';
 import { ManualOnlyDto } from '@vibeschedule/nestjs-libraries/dtos/integrations/manual.only.dto';
+import { ManualPostsService } from '@vibeschedule/nestjs-libraries/database/prisma/posts/manual.posts.service';
+import { MarkPostedDto } from '@vibeschedule/nestjs-libraries/dtos/posts/mark.posted.dto';
 import { streamUploadOptions } from '@vibeschedule/nestjs-libraries/upload/multer.stream.engine';
 import { assertValidPosts } from '@vibeschedule/backend/api/routes/posts.validation.exception';
 import { analyticsDays } from '@vibeschedule/backend/api/routes/analytics.controller';
@@ -56,7 +58,8 @@ export class PublicIntegrationsController {
     private _mediaService: MediaService,
     private _channelUsersService: ChannelUsersService,
     private _organizationService: OrganizationService,
-    private _clipperPayService: ClipperPayService
+    private _clipperPayService: ClipperPayService,
+    private _manualPostsService: ManualPostsService
   ) {}
 
   @Get('/users')
@@ -300,6 +303,24 @@ export class PublicIntegrationsController {
   ) {
     const { group } = await this._postsService.getPost(org.id, id);
     return this._postsService.deletePost(org.id, group);
+  }
+
+  // a manual post somebody published by hand, e.g. on a cloud phone
+  @Post('/posts/:id/posted')
+  markPosted(
+    @GetOrgFromRequest() org: Organization,
+    @Param('id') id: string,
+    @Body() body: MarkPostedDto
+  ) {
+    return this._manualPostsService.markPosted(org.id, null, id, body.url);
+  }
+
+  @Delete('/posts/:id/posted')
+  unmarkPosted(
+    @GetOrgFromRequest() org: Organization,
+    @Param('id') id: string
+  ) {
+    return this._manualPostsService.unmarkPosted(org.id, null, id);
   }
 
   @Delete('/posts/group/:group')

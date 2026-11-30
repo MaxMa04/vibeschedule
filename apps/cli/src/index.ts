@@ -997,6 +997,37 @@ yargs(hideBin(process.argv))
     }
   )
   .command(
+    'posts:posted <id>',
+    'Manuellen Post als gepostet markieren, z. B. nach dem Posten auf einem Cloud-Phone',
+    (y) =>
+      y
+        .positional('id', {
+          describe: 'Post-ID',
+          type: 'string',
+          demandOption: true,
+        })
+        .option('url', {
+          describe: 'Link des Posts auf der Plattform (verknüpft die Zahlen)',
+          type: 'string',
+        })
+        .option('undo', {
+          describe: 'Markierung zurücknehmen, der Post ist wieder offen',
+          type: 'boolean',
+          default: false,
+        }),
+    async (argv) => {
+      const path = `/posts/${enc(argv.id)}/posted`;
+      print(
+        argv.undo
+          ? await request(path, { method: 'DELETE' })
+          : await request(path, {
+              method: 'POST',
+              body: JSON.stringify(argv.url ? { url: argv.url } : {}),
+            })
+      );
+    }
+  )
+  .command(
     'posts:delete-group <group>',
     'Alle Posts einer Gruppe löschen',
     (y) =>
