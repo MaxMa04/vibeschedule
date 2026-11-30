@@ -17,6 +17,10 @@ import { PostsService } from '@vibeschedule/nestjs-libraries/database/prisma/pos
 import { IntegrationTimeDto } from '@vibeschedule/nestjs-libraries/dtos/integrations/integration.time.dto';
 import { IntegrationNameDto } from '@vibeschedule/nestjs-libraries/dtos/integrations/integration.name.dto';
 import { IntegrationHandleDto } from '@vibeschedule/nestjs-libraries/dtos/integrations/integration.handle.dto';
+import {
+  IntegrationProfileDto,
+  RefreshProfilesDto,
+} from '@vibeschedule/nestjs-libraries/dtos/integrations/integration.profile.dto';
 import { IntegrationAppDto } from '@vibeschedule/nestjs-libraries/dtos/integrations/app.dto';
 import { ManualOnlyDto } from '@vibeschedule/nestjs-libraries/dtos/integrations/manual.only.dto';
 import { AdminGuard } from '@vibeschedule/backend/services/auth/admin.guard';
@@ -67,6 +71,26 @@ export class IntegrationsController {
   @Post('/sync')
   sync(@GetOrgFromRequest() org: Organization) {
     return this._channelUsersService.sync(org.id);
+  }
+
+  // name and picture as TikTok shows them now, only when an admin asks
+  @Post('/refresh-profiles')
+  @UseGuards(AdminGuard)
+  refreshProfiles(
+    @GetOrgFromRequest() org: Organization,
+    @Body() body: RefreshProfilesDto
+  ) {
+    return this._integrationService.refreshProfiles(org.id, body.id);
+  }
+
+  @Put('/:id/profile')
+  @UseGuards(AdminGuard)
+  setProfile(
+    @GetOrgFromRequest() org: Organization,
+    @Param('id') id: string,
+    @Body() body: IntegrationProfileDto
+  ) {
+    return this._integrationService.setProfile(org.id, id, body);
   }
 
   @Put('/:id/app')

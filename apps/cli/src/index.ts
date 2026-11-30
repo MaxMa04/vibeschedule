@@ -98,6 +98,55 @@ yargs(hideBin(process.argv))
     }
   )
   .command(
+    'integrations:refresh-profiles [id]',
+    'Name und Profilbild von TikTok holen (ein Kanal oder alle)',
+    (y) =>
+      y.positional('id', {
+        describe: 'Kanal-ID, ohne: alle verbundenen TikTok-Kanäle',
+        type: 'string',
+      }),
+    async (argv) => {
+      print(
+        await request('/integrations/refresh-profiles', {
+          method: 'POST',
+          body: argv.id ? { id: argv.id } : {},
+        })
+      );
+    }
+  )
+  .command(
+    'integrations:profile <id>',
+    'Name und/oder Profilbild eines Kanals von Hand setzen',
+    (y) =>
+      y
+        .positional('id', {
+          describe: 'Kanal-ID',
+          type: 'string',
+          demandOption: true,
+        })
+        .option('name', { describe: 'Anzeigename', type: 'string' })
+        .option('picture', {
+          describe: 'Profilbild: Dateipfad oder https-URL',
+          type: 'string',
+        })
+        .example('$0 integrations:profile <id> --name Lucas --picture ./lucas.jpg', ''),
+    async (argv) => {
+      if (!argv.name && !argv.picture) {
+        throw new Error('--name oder --picture angeben');
+      }
+      const picture =
+        argv.picture && !/^https?:\/\//.test(argv.picture)
+          ? ((await uploadFile(argv.picture)) as { path: string }).path
+          : argv.picture;
+      print(
+        await request(`/integrations/${enc(argv.id)}/profile`, {
+          method: 'PUT',
+          body: { name: argv.name, picture },
+        })
+      );
+    }
+  )
+  .command(
     'integrations:handle <id> <handle>',
     'Echten Handle eines Kanals setzen (PfM kennt nur den Anzeigenamen)',
     (y) =>

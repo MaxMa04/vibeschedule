@@ -18,8 +18,9 @@ import { ProfileComponent } from '@vibeschedule/frontend/components/settings/pro
 import { UsersComponent } from '@vibeschedule/frontend/components/settings/users.component';
 import { ApiKeyComponent } from '@vibeschedule/frontend/components/settings/api-key.component';
 import { ChangePasswordComponent } from '@vibeschedule/frontend/components/settings/change-password.component';
+import { ChannelProfilesComponent } from '@vibeschedule/frontend/components/settings/channel-profiles.component';
 
-type Tab = 'profile' | 'users' | 'api_key' | 'password';
+type Tab = 'profile' | 'users' | 'channels' | 'api_key' | 'password';
 
 export const SettingsPage = () => {
   const user = useUser();
@@ -35,6 +36,7 @@ export const SettingsPage = () => {
       ...(isAdmin
         ? [
             { tab: 'users' as Tab, label: t('settings_tab_users') },
+            { tab: 'channels' as Tab, label: t('settings_tab_channels') },
             { tab: 'api_key' as Tab, label: t('label_api_key') },
           ]
         : []),
@@ -77,6 +79,11 @@ export const SettingsPage = () => {
         {isAdmin && (
           <TabsContent value="users" className="pt-2">
             <UsersComponent />
+          </TabsContent>
+        )}
+        {isAdmin && (
+          <TabsContent value="channels" className="pt-2">
+            <ChannelProfilesComponent />
           </TabsContent>
         )}
         {isAdmin && (

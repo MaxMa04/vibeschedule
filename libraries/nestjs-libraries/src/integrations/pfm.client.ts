@@ -13,6 +13,14 @@ export interface PfmSocialAccount {
   external_id: string | null;
 }
 
+export interface PlatformProfile {
+  name: string | null;
+  picture: string | null;
+}
+
+const TIKTOK_USER_INFO =
+  'https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name,avatar_url,avatar_large_url';
+
 export interface PfmPost {
   id: string;
   status: 'draft' | 'scheduled' | 'processing' | 'processed';
@@ -202,6 +210,46 @@ export class PfmClient implements OnApplicationBootstrap {
     return this.listAll<PfmSocialAccount>('/social-accounts', {
       status: 'connected',
     });
+  }
+
+  // PfM keeps name and photo from the moment an account was connected. TikTok
+  // tells the current ones with the account's token (scope user.info.basic;
+  // the @ needs user.info.profile, which PfM does not ask for, so it comes
+  // from the feed, see channel.handle.ts). Reading the single account makes
+  // PfM refresh an expired token. Only when an admin asks for it.
+  async tiktokProfile(accountId: string): Promise<PlatformProfile> {
+    const account = await this.request<{ access_token?: string }>(
+      'GET',
+      `/social-accounts/${accountId}`
+    );
+    if (!account.access_token) {
+      throw new PfmError(502, 'Kein Zugang zum TikTok-Account');
+    }
+    const response = await fetch(TIKTOK_USER_INFO, {
+      headers: { Authorization: `Bearer ${account.access_token}` },
+      signal: AbortSignal.timeout(15_000),
+    });
+    const body = (await response.json().catch(() => ({}))) as {
+      data?: {
+        user?: {
+          display_name?: string;
+          avatar_url?: string;
+          avatar_large_url?: string;
+        };
+      };
+      error?: { code?: string; message?: string };
+    };
+    if (!response.ok || (body.error?.code && body.error.code !== 'ok')) {
+      throw new PfmError(
+        response.status === 200 ? 502 : response.status,
+        `TikTok: ${body.error?.message || body.error?.code || response.status}`
+      );
+    }
+    const user = body.data?.user || {};
+    return {
+      name: user.display_name?.trim() || null,
+      picture: user.avatar_large_url || user.avatar_url || null,
+    };
   }
 
   // A pending channel (not connected yet, see pending.channel.ts) has no

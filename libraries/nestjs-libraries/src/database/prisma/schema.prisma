@@ -226,6 +226,10 @@ model Integration {
   /// it comes from the links of the channel's posts or is entered by hand
   /// (helpers/channels/channel.handle.ts)
   handle             String?
+  /// an admin took name and picture from the platform or set them by hand
+  /// (IntegrationService.refreshProfiles/setProfile): the PfM sync, which
+  /// only knows them from the moment of connecting, leaves them alone
+  profileSetAt       DateTime?
   providerIdentifier String
   disabled           Boolean             @default(false)
   deletedAt          DateTime?

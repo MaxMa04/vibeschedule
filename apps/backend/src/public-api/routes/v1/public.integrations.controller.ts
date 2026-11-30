@@ -27,6 +27,10 @@ import { assertValidPosts } from '@vibeschedule/backend/api/routes/posts.validat
 import { analyticsDays } from '@vibeschedule/backend/api/routes/analytics.controller';
 import { IntegrationAppDto } from '@vibeschedule/nestjs-libraries/dtos/integrations/app.dto';
 import { IntegrationHandleDto } from '@vibeschedule/nestjs-libraries/dtos/integrations/integration.handle.dto';
+import {
+  IntegrationProfileDto,
+  RefreshProfilesDto,
+} from '@vibeschedule/nestjs-libraries/dtos/integrations/integration.profile.dto';
 import { channelUrl } from '@vibeschedule/helpers/channels/channel.handle';
 import {
   AddTeamMemberDto,
@@ -131,6 +135,26 @@ export class PublicIntegrationsController {
     @Body() body: IntegrationAppDto
   ) {
     return this._integrationService.setApp(org.id, id, body.appId || null);
+  }
+
+  // name and picture as TikTok shows them now (one channel or all TikTok
+  // channels); the PfM sync keeps them afterwards
+  @Post('/integrations/refresh-profiles')
+  refreshProfiles(
+    @GetOrgFromRequest() org: Organization,
+    @Body() body: RefreshProfilesDto
+  ) {
+    return this._integrationService.refreshProfiles(org.id, body.id);
+  }
+
+  // name and/or picture (a link) by hand
+  @Put('/integrations/:id/profile')
+  setProfile(
+    @GetOrgFromRequest() org: Organization,
+    @Param('id') id: string,
+    @Body() body: IntegrationProfileDto
+  ) {
+    return this._integrationService.setProfile(org.id, id, body);
   }
 
   // the @ on the platform: "@name", "name" or a profile link, "none" clears

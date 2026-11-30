@@ -10,6 +10,7 @@ interface Row {
   disabled: boolean;
   name: string;
   picture: string | null;
+  profileSetAt?: Date | null;
 }
 
 // the channels of the workspace and the accounts PfM reports as connected
@@ -33,7 +34,8 @@ const setup = (
     upsertFromPfm: async (
       _org: string,
       account: { id: string; username: string | null },
-      picture: string | null
+      picture: string | null,
+      keepProfile = false
     ) => {
       let row = rows.find((r) => r.internalId === account.id);
       if (!row) {
@@ -48,8 +50,9 @@ const setup = (
         rows.push(row);
       }
       Object.assign(row, {
-        name: account.username || 'tiktok',
-        picture,
+        ...(keepProfile
+          ? {}
+          : { name: account.username || 'tiktok', picture }),
         deletedAt: null,
         disabled: false,
       });
@@ -175,4 +178,37 @@ test('PfM is never asked about a pending channel', async () => {
   } finally {
     globalThis.fetch = original;
   }
+});
+
+test('the sync keeps name and picture an admin took from TikTok', async () => {
+  const rows: Row[] = [
+    {
+      id: 'c1',
+      internalId: 'spc_1',
+      deletedAt: null,
+      disabled: false,
+      name: 'Lucas',
+      picture: 'https://r2.example/lucas.jpg',
+      profileSetAt: new Date('2026-11-30T18:00:00Z'),
+    },
+    {
+      id: 'c2',
+      internalId: 'spc_2',
+      deletedAt: null,
+      disabled: false,
+      name: 'old',
+      picture: null,
+    },
+  ];
+  const service = setup(rows, [
+    { id: 'spc_1', external_id: null, username: 'itsliv' },
+    { id: 'spc_2', external_id: null, username: 'CoCo' },
+  ]);
+  await service.sync('org');
+  assert.deepEqual(
+    [rows[0].name, rows[0].picture],
+    ['Lucas', 'https://r2.example/lucas.jpg']
+  );
+  // without an admin's profile PfM's name still counts
+  assert.equal(rows[1].name, 'CoCo');
 });
