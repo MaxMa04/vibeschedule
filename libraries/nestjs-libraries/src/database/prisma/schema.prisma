@@ -388,6 +388,9 @@ model Post {
   settings       String?
   image          String?
   pfmPostId      String?
+  /// how often a transient TikTok failure sent the post to PfM again
+  /// (libraries/helpers/src/posts/pfm.retry.ts)
+  pfmRetries     Int            @default(0)
   releaseId      String?
   releaseURL     String?
   error          String?

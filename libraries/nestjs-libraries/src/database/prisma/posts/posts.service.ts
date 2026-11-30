@@ -18,6 +18,7 @@ import {
   isPendingChannel,
   postsByHand,
 } from '@vibeschedule/helpers/channels/pending.channel';
+import { retryAt } from '@vibeschedule/helpers/posts/pfm.retry';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import { IntegrationService } from '@vibeschedule/nestjs-libraries/database/prisma/integrations/integration.service';
@@ -314,7 +315,8 @@ export class PostsService {
   private async syncToPfm(
     post: PostWithIntegration,
     now: boolean,
-    previousState?: State
+    previousState?: State,
+    retry = false
   ): Promise<string | undefined> {
     try {
       // drafts and posts people publish by hand have no copy at PfM
@@ -350,7 +352,11 @@ export class PostsService {
       }
 
       const created = await this._pfmClient.createPost(payload);
-      await this._postRepository.update(post.id, { pfmPostId: created.id });
+      // scheduled anew by someone, so a transient failure may retry again
+      await this._postRepository.update(post.id, {
+        pfmPostId: created.id,
+        ...(retry ? {} : { pfmRetries: 0 }),
+      });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       this._logger.warn(`PfM sync of post ${post.id} failed: ${message}`);
@@ -471,7 +477,7 @@ export class PostsService {
     }
   }
 
-  private applyResult(postId: string, result: PfmPostResult) {
+  private async applyResult(postId: string, result: PfmPostResult) {
     if (result.success) {
       return this._postRepository.update(postId, {
         state: State.PUBLISHED,
@@ -481,14 +487,49 @@ export class PostsService {
       });
     }
 
-    const error = result.error as { message?: string } | string | null;
+    const raw = result.error as { message?: string } | string | null;
+    const error =
+      typeof raw === 'string' ? raw : raw?.message || JSON.stringify(raw);
+    if (await this.retryTransient(postId, result.post_id, error)) {
+      return;
+    }
     return this._postRepository.update(postId, {
       state: State.ERROR,
-      error:
-        typeof error === 'string'
-          ? error
-          : error?.message || JSON.stringify(error),
+      error,
     });
+  }
+
+  // TikTok could not fetch the media or failed on its side: the post goes to
+  // PfM once more a few minutes later instead of showing as an error
+  private async retryTransient(
+    postId: string,
+    pfmPostId: string,
+    error: string
+  ) {
+    const post = await this._postRepository.getPostForResult(postId);
+    const at = post && retryAt(error, post.pfmRetries, new Date());
+    if (
+      !post ||
+      !at ||
+      !(await this._postRepository.claimRetry(
+        post.id,
+        pfmPostId,
+        post.pfmRetries,
+        at
+      ))
+    ) {
+      return false;
+    }
+
+    this._logger.log(
+      `Post ${post.id} failed with "${error}", sending it to PfM again for ${at.toISOString()}`
+    );
+    const retried = await this._postRepository.getPostForResult(post.id);
+    if (retried) {
+      // a failed retry has already marked the post as an error
+      await this.syncToPfm(retried, false, State.ERROR, true);
+    }
+    return true;
   }
 
   // From now on nothing of the channel goes to PfM: what is scheduled there
