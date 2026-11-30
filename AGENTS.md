@@ -34,6 +34,7 @@ Lokale Konfiguration steht in `.env` (Vorlage `.env.example`), beide Apps lesen 
 ## Regeln
 
 - Kein eigener Scheduler, keine Queue: Posts gehen mit `scheduled_at` an PfM. Status kommt über den PfM-Webhook `POST /public/pfm/webhook` und den Abgleich beim Laden des Kalenders.
+- Vorübergehende TikTok-Fehler (`photo_pull_failed`, `video_pull_failed`, `internal`) zeigen nicht sofort „Fehler“: `PostsService.applyResult` schickt den Post einmal neu an PfM, 10 Minuten später (`publishDate` rückt mit, `Post.pfmRetries` zählt, neu einplanen setzt zurück). Welche Gründe und wie oft steht nur in `libraries/helpers/src/posts/pfm.retry.ts` mit Tests.
 - Kanäle sind PfM-Social-Accounts (`Integration.internalId` = PfM-ID). Plattformen nur die zehn aus `pfm.platforms.ts`.
 - Manuelles Posten: Ein Post mit `manual` bekommt einen Termin, geht aber nie an PfM. Jemand postet ihn selbst in der App (Seite `/manual`, Routen `/manual/*`, `ManualPostsService`) und markiert ihn als gepostet. Ein Kanal mit `manualOnly` erzwingt das serverseitig für alle seine Posts. Jeder Weg zu PfM läuft über `PostsService.syncToPfm`, dort steht die Sperre. Der Kanal bleibt in PfM verbunden: Die Zahlen kommen aus dem Account-Feed, verknüpft über die TikTok-Post-ID aus dem Link oder über die gleiche Caption (`libraries/helpers/src/manual/manual.match.ts`), nie nur über die Zeit.
 - PfM kennt keine Nur-Lese-Verbindung: Es fordert bei TikTok immer auch die Rechte zum Veröffentlichen an. Der Schutz ist deshalb `manualOnly`, nicht die OAuth-Berechtigung.

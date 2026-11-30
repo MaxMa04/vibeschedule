@@ -309,6 +309,7 @@ export class PostsRepository {
       Prisma.PostUpdateInput,
       | 'state'
       | 'pfmPostId'
+      | 'pfmRetries'
       | 'releaseURL'
       | 'releaseId'
       | 'error'
@@ -346,6 +347,35 @@ export class PostsRepository {
         integration: { select: { internalId: true } },
       },
     });
+  }
+
+  // a PfM result names no organization; the post id comes from its PfM id
+  getPostForResult(id: string) {
+    return this._post.model.post.findFirst({
+      where: { id, deletedAt: null },
+      include: postInclude,
+    });
+  }
+
+  // Takes the retry for exactly this failed PfM post. The webhook and the
+  // calendar reconcile can both report the same result, only one of them wins.
+  async claimRetry(
+    id: string,
+    pfmPostId: string,
+    retries: number,
+    publishDate: Date
+  ) {
+    const { count } = await this._post.model.post.updateMany({
+      where: {
+        id,
+        pfmPostId,
+        pfmRetries: retries,
+        state: State.QUEUE,
+        deletedAt: null,
+      },
+      data: { pfmRetries: retries + 1, publishDate },
+    });
+    return count === 1;
   }
 
   getPostByPfmId(pfmPostId: string, socialAccountId: string) {
