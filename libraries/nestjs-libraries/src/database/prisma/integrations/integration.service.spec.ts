@@ -212,3 +212,125 @@ test('the sync keeps name and picture an admin took from TikTok', async () => {
   // without an admin's profile PfM's name still counts
   assert.equal(rows[1].name, 'CoCo');
 });
+
+test('PfM is never asked about a channel without a connection', async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = (() => {
+    throw new Error('no request for an offline channel');
+  }) as never;
+  try {
+    const client = new PfmClient();
+    assert.deepEqual(await client.feed('offline:c1', { limit: 50 }), {
+      data: [],
+      meta: { next: null },
+    });
+    await client.disconnectAccount('offline:c1');
+    const post = {
+      caption: 'x',
+      media: [],
+      social_accounts: ['offline:c1'],
+      scheduled_at: null,
+      external_id: 'post1',
+    };
+    assert.throws(() => client.createPost(post), /nicht verbunden/);
+    assert.throws(() => client.updatePost('p', post), /nicht verbunden/);
+    await assert.rejects(client.tiktokProfile('offline:c1'), /nicht/);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test('taking profiles from TikTok leaves channels without a connection out', async () => {
+  const asked: string[] = [];
+  const rows = [
+    { id: 'c1', internalId: 'spc_1', providerIdentifier: 'tiktok' },
+    { id: 'c2', internalId: 'offline:x', providerIdentifier: 'tiktok' },
+    { id: 'c3', internalId: 'pending:a1', providerIdentifier: 'tiktok' },
+  ];
+  const repository = {
+    getIntegrationsList: async () => rows,
+    setProfile: async (_org: string, id: string) => ({
+      id,
+      name: 'fresh',
+      customName: null,
+      picture: null,
+    }),
+  };
+  const pfm = {
+    tiktokProfile: async (id: string) => {
+      asked.push(id);
+      return { name: 'fresh', picture: null };
+    },
+  };
+  const service = new IntegrationService(repository as never, pfm as never);
+  const { channels } = await service.refreshProfiles('org');
+  assert.deepEqual(asked, ['spc_1']);
+  assert.deepEqual(
+    channels.map((c) => c.id),
+    ['c1']
+  );
+  await assert.rejects(service.refreshProfiles('org', 'c2'), /Kein verbundener/);
+});
+
+// the repository of createOffline: apps a1 exists, every create is recorded
+const offlineSetup = () => {
+  const created: Record<string, unknown>[] = [];
+  const repository = {
+    getApp: async (_org: string, id: string) => (id === 'a1' ? { id } : null),
+    createOffline: async (_org: string, data: Record<string, unknown>) => {
+      created.push(data);
+      return { id: `c${created.length}` };
+    },
+  };
+  return {
+    created,
+    service: new IntegrationService(repository as never, {} as never),
+  };
+};
+
+test('a channel without a connection keeps the handle without @', async () => {
+  const { created, service } = offlineSetup();
+  assert.deepEqual(
+    await service.createOffline(
+      'org',
+      {
+        platform: 'instagram',
+        name: '  Tourform ',
+        username: '@tourform.app ',
+        appId: 'a1',
+      },
+      'u1'
+    ),
+    { id: 'c1' }
+  );
+  assert.deepEqual(created[0], {
+    providerIdentifier: 'instagram',
+    name: 'Tourform',
+    profile: 'tourform.app',
+    handle: 'tourform.app',
+    picture: null,
+    appId: 'a1',
+    userId: 'u1',
+  });
+});
+
+test('a channel without a connection needs a known platform, a name and an existing app', async () => {
+  const { created, service } = offlineSetup();
+  await assert.rejects(
+    service.createOffline('org', { platform: 'myspace', name: 'x' }, null),
+    /Unbekannte Plattform/
+  );
+  await assert.rejects(
+    service.createOffline('org', { platform: 'tiktok', name: '  ' }, null),
+    /Namen/
+  );
+  await assert.rejects(
+    service.createOffline(
+      'org',
+      { platform: 'tiktok', name: 'x', appId: 'gone' },
+      null
+    ),
+    /App nicht gefunden/
+  );
+  assert.equal(created.length, 0);
+});

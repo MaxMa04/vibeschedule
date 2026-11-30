@@ -68,14 +68,19 @@ export class ManualPostsService {
     private _pfmClient: PfmClient
   ) {}
 
-  // a clipper is limited to the assigned channels, the team sees all of them
-  private channelIds(user: SessionUser) {
-    return user.role === Role.CLIPPER
+  // a clipper is limited to the assigned channels, the team sees all of them;
+  // no user is the public API, which acts for the whole workspace
+  private channelIds(user: SessionUser | null) {
+    return user?.role === Role.CLIPPER
       ? this._integrationService.getUserChannelIds(user.id)
       : undefined;
   }
 
-  private async getPostOrThrow(orgId: string, user: SessionUser, id: string) {
+  private async getPostOrThrow(
+    orgId: string,
+    user: SessionUser | null,
+    id: string
+  ) {
     const post = await this._postRepository.getManualPost(
       orgId,
       id,
@@ -131,7 +136,7 @@ export class ManualPostsService {
     return { posts: posts.map((post) => this.toView(post)) };
   }
 
-  async get(orgId: string, user: SessionUser, id: string) {
+  async get(orgId: string, user: SessionUser | null, id: string) {
     return this.toView(await this.getPostOrThrow(orgId, user, id));
   }
 
@@ -146,7 +151,12 @@ export class ManualPostsService {
     return media;
   }
 
-  async markPosted(orgId: string, user: SessionUser, id: string, url?: string) {
+  async markPosted(
+    orgId: string,
+    user: SessionUser | null,
+    id: string,
+    url?: string
+  ) {
     const post = await this.getPostOrThrow(orgId, user, id);
     const link = url?.trim()
       ? await this.readLink(post, url.trim())
@@ -155,7 +165,7 @@ export class ManualPostsService {
     await this._postRepository.update(post.id, {
       state: State.PUBLISHED,
       postedAt: post.postedAt || new Date(),
-      postedById: post.postedById || user.id,
+      postedById: post.postedById || user?.id || null,
       error: null,
       ...link,
     });
@@ -166,7 +176,7 @@ export class ManualPostsService {
     return this.get(orgId, user, id);
   }
 
-  async unmarkPosted(orgId: string, user: SessionUser, id: string) {
+  async unmarkPosted(orgId: string, user: SessionUser | null, id: string) {
     const post = await this.getPostOrThrow(orgId, user, id);
     await this._postRepository.update(post.id, {
       state: State.QUEUE,

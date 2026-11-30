@@ -22,6 +22,8 @@ import { CreatePostDto } from '@vibeschedule/nestjs-libraries/dtos/posts/create.
 import { UploadDto } from '@vibeschedule/nestjs-libraries/dtos/media/upload.dto';
 import { GetMediaDto } from '@vibeschedule/nestjs-libraries/dtos/media/get.media.dto';
 import { ManualOnlyDto } from '@vibeschedule/nestjs-libraries/dtos/integrations/manual.only.dto';
+import { ManualPostsService } from '@vibeschedule/nestjs-libraries/database/prisma/posts/manual.posts.service';
+import { MarkPostedDto } from '@vibeschedule/nestjs-libraries/dtos/posts/mark.posted.dto';
 import { streamUploadOptions } from '@vibeschedule/nestjs-libraries/upload/multer.stream.engine';
 import { assertValidPosts } from '@vibeschedule/backend/api/routes/posts.validation.exception';
 import { analyticsDays } from '@vibeschedule/backend/api/routes/analytics.controller';
@@ -42,7 +44,11 @@ import { ClipperPayService } from '@vibeschedule/nestjs-libraries/database/prism
 import { ChannelUsersService } from '@vibeschedule/nestjs-libraries/database/prisma/integrations/channel.users.service';
 import { toTeamUsers } from '@vibeschedule/nestjs-libraries/database/prisma/integrations/integration.repository';
 import { channelFilter } from '@vibeschedule/nestjs-libraries/database/prisma/integrations/channel.filter';
-import { isPendingChannel } from '@vibeschedule/helpers/channels/pending.channel';
+import {
+  isOfflineChannel,
+  isPendingChannel,
+} from '@vibeschedule/helpers/channels/pending.channel';
+import { OfflineChannelDto } from '@vibeschedule/nestjs-libraries/dtos/integrations/offline.channel.dto';
 
 @Controller('/public/v1')
 export class PublicIntegrationsController {
@@ -52,7 +58,8 @@ export class PublicIntegrationsController {
     private _mediaService: MediaService,
     private _channelUsersService: ChannelUsersService,
     private _organizationService: OrganizationService,
-    private _clipperPayService: ClipperPayService
+    private _clipperPayService: ClipperPayService,
+    private _manualPostsService: ManualPostsService
   ) {}
 
   @Get('/users')
@@ -117,6 +124,8 @@ export class PublicIntegrationsController {
       // a clipper's onboarding account that is not connected yet: plan its
       // posts here (by hand), they stay when it gets connected
       pending: isPendingChannel(integration),
+      // never connected: posted by hand somewhere PfM does not reach
+      offline: isOfflineChannel(integration),
       profile: integration.profile,
       // the real @ (PfM's profile is only the display name) and its page
       handle: integration.handle,
@@ -126,6 +135,16 @@ export class PublicIntegrationsController {
         : null,
       users: toTeamUsers(integration.users),
     }));
+  }
+
+  // a channel without a connection (pending.channel.ts), e.g. for an account
+  // on a cloud phone; the responsible people are set with /integrations/:id/users
+  @Post('/integrations/offline')
+  createOffline(
+    @GetOrgFromRequest() org: Organization,
+    @Body() body: OfflineChannelDto
+  ) {
+    return this._integrationService.createOffline(org.id, body, null);
   }
 
   @Put('/integrations/:id/app')
@@ -284,6 +303,24 @@ export class PublicIntegrationsController {
   ) {
     const { group } = await this._postsService.getPost(org.id, id);
     return this._postsService.deletePost(org.id, group);
+  }
+
+  // a manual post somebody published by hand, e.g. on a cloud phone
+  @Post('/posts/:id/posted')
+  markPosted(
+    @GetOrgFromRequest() org: Organization,
+    @Param('id') id: string,
+    @Body() body: MarkPostedDto
+  ) {
+    return this._manualPostsService.markPosted(org.id, null, id, body.url);
+  }
+
+  @Delete('/posts/:id/posted')
+  unmarkPosted(
+    @GetOrgFromRequest() org: Organization,
+    @Param('id') id: string
+  ) {
+    return this._manualPostsService.unmarkPosted(org.id, null, id);
   }
 
   @Delete('/posts/group/:group')

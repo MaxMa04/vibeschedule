@@ -15,7 +15,7 @@ import { GetPostsListDto } from '@vibeschedule/nestjs-libraries/dtos/posts/get.p
 import { groupBy, uniqBy } from 'lodash';
 import { v4 as uuidv4 } from 'uuid';
 import {
-  isPendingChannel,
+  notAtPfm,
   postsByHand,
 } from '@vibeschedule/helpers/channels/pending.channel';
 import { retryAt } from '@vibeschedule/helpers/posts/pfm.retry';
@@ -540,9 +540,9 @@ export class PostsService {
         orgId,
         id
       );
-      if (isPendingChannel(channel)) {
+      if (notAtPfm(channel)) {
         throw new BadRequestException(
-          'Der Kanal ist noch nicht verbunden, seine Posts gehen nur von Hand raus.'
+          'Der Kanal ist nicht bei Post for Me verbunden, seine Posts gehen nur von Hand raus.'
         );
       }
     }

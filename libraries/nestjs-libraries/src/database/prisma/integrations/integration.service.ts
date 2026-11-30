@@ -18,7 +18,9 @@ import {
   connectOwner,
 } from '@vibeschedule/helpers/channels/connect.owner';
 import {
+  isOfflineChannel,
   isPendingChannel,
+  notAtPfm,
   pendingInternalId,
 } from '@vibeschedule/helpers/channels/pending.channel';
 import {
@@ -196,6 +198,45 @@ export class IntegrationService {
     };
   }
 
+  // A channel without a connection (pending.channel.ts): an account we post
+  // to by hand where PfM does not reach, e.g. on a cloud phone
+  async createOffline(
+    orgId: string,
+    data: {
+      platform: string;
+      name: string;
+      username?: string | null;
+      picture?: string | null;
+      appId?: string | null;
+    },
+    userId: string | null
+  ) {
+    if (!getPfmPlatform(data.platform)) {
+      throw new BadRequestException('Unbekannte Plattform');
+    }
+    const name = data.name.trim();
+    if (!name) {
+      throw new BadRequestException('Der Kanal braucht einen Namen');
+    }
+    if (
+      data.appId &&
+      !(await this._integrationRepository.getApp(orgId, data.appId))
+    ) {
+      throw new NotFoundException('App nicht gefunden');
+    }
+    const username = data.username?.trim().replace(/^@+/, '') || null;
+    return this._integrationRepository.createOffline(orgId, {
+      providerIdentifier: data.platform,
+      name,
+      profile: username,
+      // the @ for the channel's page (channel.handle.ts), no feed teaches it
+      handle: normalizeHandle(username),
+      picture: data.picture?.trim() || null,
+      appId: data.appId || null,
+      userId,
+    });
+  }
+
   // the channels as the calendar and the editor show them
   async getChannelList(orgId: string) {
     return (await this._integrationRepository.getIntegrationsList(orgId)).map(
@@ -210,6 +251,8 @@ export class IntegrationService {
           manualOnly: p.manualOnly,
           // not connected yet, its posts are planned by hand
           pending: isPendingChannel(p),
+          // never connected, posted by hand somewhere PfM does not reach
+          offline: isOfflineChannel(p),
           editor: 'normal',
           picture: p.picture || '/no-picture.jpg',
           identifier: p.providerIdentifier,
@@ -263,7 +306,7 @@ export class IntegrationService {
       (channel) =>
         (!id || channel.id === id) &&
         channel.providerIdentifier === 'tiktok' &&
-        !isPendingChannel(channel)
+        !notAtPfm(channel)
     );
     if (id && !channels.length) {
       throw new NotFoundException(

@@ -52,7 +52,7 @@ yargs(hideBin(process.argv))
   })
   .command(
     'integrations:list',
-    'Kanäle auflisten (pending: Clipper-Account noch nicht verbunden)',
+    'Kanäle auflisten (pending: Clipper-Account noch nicht verbunden, offline: Kanal ohne Verbindung)',
     (y) =>
       y
         .option('app', {
@@ -710,6 +710,67 @@ yargs(hideBin(process.argv))
     }
   )
   .command(
+    'integrations:offline <platform> <name>',
+    'Kanal ohne Verbindung anlegen: nur Kalender und manuelles Posten, z. B. für ein Cloud-Phone',
+    (y) =>
+      y
+        .positional('platform', {
+          describe: 'Plattform, z. B. tiktok, instagram, youtube',
+          type: 'string',
+          demandOption: true,
+        })
+        .positional('name', {
+          describe: 'Anzeigename des Kanals',
+          type: 'string',
+          demandOption: true,
+        })
+        .option('username', {
+          alias: 'u',
+          describe: 'Handle auf der Plattform (ohne @)',
+          type: 'string',
+        })
+        .option('picture', {
+          describe: 'Profilbild: Dateipfad (wird hochgeladen) oder https-URL',
+          type: 'string',
+        })
+        .option('app', {
+          describe: 'App-ID oder Name',
+          type: 'string',
+        })
+        .option('users', {
+          describe: 'Zuständige: Nutzer-IDs oder E-Mails, kommagetrennt',
+          type: 'string',
+        })
+        .example(
+          '$0 integrations:offline tiktok "Tour Swing Breakdown" -u tourswing.breakdown --app TourForm --users lucas@example.com',
+          'TikTok-Account auf einem Cloud-Phone in den Kalender holen'
+        ),
+    async (argv) => {
+      const picture = !argv.picture
+        ? null
+        : /^https:\/\//.test(argv.picture)
+        ? argv.picture
+        : ((await uploadFile(argv.picture)) as { path: string }).path;
+      const channel: { id: string } = await request('/integrations/offline', {
+        method: 'POST',
+        body: {
+          platform: argv.platform,
+          name: argv.name,
+          username: argv.username || null,
+          picture,
+          appId: argv.app ? await resolveApp(argv.app) : null,
+        },
+      });
+      if (argv.users) {
+        await request(`/integrations/${enc(channel.id)}/users`, {
+          method: 'PUT',
+          body: { userIds: await resolveUsers(argv.users) },
+        });
+      }
+      print(channel);
+    }
+  )
+  .command(
     'integrations:manual-only <id>',
     'Kanal auf „Nur manuell“ stellen: nichts geht mehr an die Plattform',
     (y) =>
@@ -933,6 +994,37 @@ yargs(hideBin(process.argv))
       }),
     async (argv) => {
       print(await request(`/posts/${enc(argv.id)}`, { method: 'DELETE' }));
+    }
+  )
+  .command(
+    'posts:posted <id>',
+    'Manuellen Post als gepostet markieren, z. B. nach dem Posten auf einem Cloud-Phone',
+    (y) =>
+      y
+        .positional('id', {
+          describe: 'Post-ID',
+          type: 'string',
+          demandOption: true,
+        })
+        .option('url', {
+          describe: 'Link des Posts auf der Plattform (verknüpft die Zahlen)',
+          type: 'string',
+        })
+        .option('undo', {
+          describe: 'Markierung zurücknehmen, der Post ist wieder offen',
+          type: 'boolean',
+          default: false,
+        }),
+    async (argv) => {
+      const path = `/posts/${enc(argv.id)}/posted`;
+      print(
+        argv.undo
+          ? await request(path, { method: 'DELETE' })
+          : await request(path, {
+              method: 'POST',
+              body: JSON.stringify(argv.url ? { url: argv.url } : {}),
+            })
+      );
     }
   )
   .command(

@@ -1,7 +1,7 @@
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { timingSafeEqual } from 'crypto';
 import { PfmMedia } from '@vibeschedule/nestjs-libraries/integrations/pfm.platforms';
-import { isPendingChannel } from '@vibeschedule/helpers/channels/pending.channel';
+import { notAtPfm } from '@vibeschedule/helpers/channels/pending.channel';
 
 export interface PfmSocialAccount {
   id: string;
@@ -89,9 +89,10 @@ const ignoreNotFound = (err: unknown): null => {
   throw err;
 };
 
-// PostsService.syncToPfm never sends a pending channel, this is the last stop
+// PostsService.syncToPfm never sends a pending or offline channel, this is
+// the last stop
 const assertConnected = (body: PfmCreatePost) => {
-  if (body.social_accounts.some((id) => isPendingChannel(id))) {
+  if (body.social_accounts.some((id) => notAtPfm(id))) {
     throw new PfmError(400, 'Der Kanal ist noch nicht verbunden.');
   }
 };
@@ -218,6 +219,9 @@ export class PfmClient implements OnApplicationBootstrap {
   // from the feed, see channel.handle.ts). Reading the single account makes
   // PfM refresh an expired token. Only when an admin asks for it.
   async tiktokProfile(accountId: string): Promise<PlatformProfile> {
+    if (notAtPfm(accountId)) {
+      throw new PfmError(400, 'Der Kanal ist nicht mit Post for Me verbunden.');
+    }
     const account = await this.request<{ access_token?: string }>(
       'GET',
       `/social-accounts/${accountId}`
@@ -252,10 +256,10 @@ export class PfmClient implements OnApplicationBootstrap {
     };
   }
 
-  // A pending channel (not connected yet, see pending.channel.ts) has no
-  // account at PfM: nothing to disconnect, an empty feed, and no posts
+  // A pending or offline channel (see pending.channel.ts) has no account at
+  // PfM: nothing to disconnect, an empty feed, and no posts
   async disconnectAccount(id: string) {
-    if (isPendingChannel(id)) {
+    if (notAtPfm(id)) {
       return;
     }
     await this.request('POST', `/social-accounts/${id}/disconnect`).catch(
@@ -300,7 +304,7 @@ export class PfmClient implements OnApplicationBootstrap {
       limit?: number;
     }
   ): Promise<PfmList<PfmFeedPost>> {
-    if (isPendingChannel(accountId)) {
+    if (notAtPfm(accountId)) {
       return Promise.resolve({ data: [], meta: { next: null } });
     }
     return this.request<PfmList<PfmFeedPost>>(

@@ -7,6 +7,13 @@
 // Nothing of a pending channel goes to PfM.
 export const PENDING_PREFIX = 'pending:';
 
+// A channel without a connection (`offline:<id>`): an account we post to by
+// hand somewhere PfM never reaches, e.g. on a cloud phone. An admin makes it
+// with a platform, name and username; it is in the calendar and on /manual
+// like any manual-only channel, and nothing of it ever goes to PfM. Unlike a
+// pending channel no sync turns it into a connected one.
+export const OFFLINE_PREFIX = 'offline:';
+
 type Channel = { internalId: string } | string | null | undefined;
 
 const internalIdOf = (channel: Channel) =>
@@ -28,8 +35,22 @@ export const pendingAccountId = (channel: Channel) => {
     : null;
 };
 
+/** the internalId of a new channel without a connection */
+export const offlineInternalId = (id: string) => `${OFFLINE_PREFIX}${id}`;
+
+/** the channel never had and never gets a connection */
+export const isOfflineChannel = (channel: Channel) =>
+  !!internalIdOf(channel)?.startsWith(OFFLINE_PREFIX);
+
+/** PfM has no account for the channel: no posts, no feed, nothing to disconnect */
+export const notAtPfm = (channel: Channel) =>
+  isPendingChannel(channel) || isOfflineChannel(channel);
+
+/** the prefixes of the channels PfM does not know, for database filters */
+export const NOT_AT_PFM_PREFIXES = [PENDING_PREFIX, OFFLINE_PREFIX];
+
 /** every post of the channel is posted by hand, nothing goes to PfM */
 export const postsByHand = (channel: {
   internalId: string;
   manualOnly: boolean;
-}) => channel.manualOnly || isPendingChannel(channel);
+}) => channel.manualOnly || notAtPfm(channel);
