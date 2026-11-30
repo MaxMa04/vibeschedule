@@ -1022,7 +1022,7 @@ yargs(hideBin(process.argv))
           ? await request(path, { method: 'DELETE' })
           : await request(path, {
               method: 'POST',
-              body: JSON.stringify(argv.url ? { url: argv.url } : {}),
+              body: argv.url ? { url: argv.url } : {},
             })
       );
     }
