@@ -86,12 +86,17 @@ export class IntegrationRepository {
   }
 
   // a connected account comes back to life even if it was removed before
+  // keepProfile: an admin set name and picture (profileSetAt), they stay
   async upsertFromPfm(
     org: string,
     account: PfmSocialAccount,
-    picture: string | null
+    picture: string | null,
+    keepProfile = false
   ) {
     const name = account.username || account.platform;
+    const profile = keepProfile
+      ? {}
+      : { name, profile: account.username, picture };
     return this._integration.model.integration.upsert({
       where: {
         organizationId_internalId: {
@@ -108,9 +113,7 @@ export class IntegrationRepository {
         picture,
       },
       update: {
-        name,
-        profile: account.username,
-        picture,
+        ...profile,
         disabled: false,
         deletedAt: null,
       },
@@ -169,6 +172,23 @@ export class IntegrationRepository {
       select: { id: true },
       where: { id, organizationId: org },
       data: { customName: name.trim() || null },
+    });
+  }
+
+  // name and picture an admin took or set, the PfM sync keeps them
+  setProfile(
+    org: string,
+    id: string,
+    data: { name?: string; picture?: string }
+  ) {
+    return this._integration.model.integration.update({
+      where: { id, organizationId: org },
+      data: {
+        ...(data.name ? { name: data.name, profile: data.name } : {}),
+        ...(data.picture ? { picture: data.picture } : {}),
+        profileSetAt: new Date(),
+      },
+      select: { id: true, name: true, customName: true, picture: true },
     });
   }
 

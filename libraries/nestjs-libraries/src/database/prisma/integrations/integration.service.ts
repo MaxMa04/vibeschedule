@@ -138,7 +138,7 @@ export class IntegrationService {
 
     const stored = new Map(
       (await this._integrationRepository.getIntegrationsList(orgId)).map(
-        (i) => [i.internalId, i.picture]
+        (i) => [i.internalId, i]
       )
     );
     // new channels connected through a clipper's link, see connect.owner.ts.
@@ -162,16 +162,23 @@ export class IntegrationService {
         );
       }
       // an expired photo keeps the last stable copy, otherwise initials show
-      const previous =
-        stored.get(account.id) ??
-        (accountId ? stored.get(pendingInternalId(accountId)) : undefined);
-      const picture =
-        (await stableAvatarUrl(account.id, account.profile_photo_url)) ||
-        (previous && isStableAvatar(previous) ? previous : null);
+      const channel = stored.get(account.id);
+      const previous = (
+        channel ??
+        (accountId ? stored.get(pendingInternalId(accountId)) : undefined)
+      )?.picture;
+      // name and picture an admin took from TikTok or set by hand stay:
+      // PfM only knows the ones from the moment of connecting
+      const keepProfile = !!channel?.profileSetAt;
+      const picture = keepProfile
+        ? null
+        : (await stableAvatarUrl(account.id, account.profile_photo_url)) ||
+          (previous && isStableAvatar(previous) ? previous : null);
       const { id } = await this._integrationRepository.upsertFromPfm(
         orgId,
         account,
-        picture
+        picture,
+        keepProfile
       );
       if (userId && !known.has(account.id)) {
         owned.push({ channelId: id, userId, accountId });
@@ -244,6 +251,85 @@ export class IntegrationService {
 
   updateCustomName(org: string, id: string, name: string) {
     return this._integrationRepository.updateCustomName(org, id, name);
+  }
+
+  // Name and picture as TikTok shows them now, only when an admin asks: PfM
+  // knows them only from the moment of connecting. One channel or every
+  // connected TikTok channel; the sync keeps them afterwards (profileSetAt).
+  async refreshProfiles(org: string, id?: string) {
+    const channels = (
+      await this._integrationRepository.getIntegrationsList(org)
+    ).filter(
+      (channel) =>
+        (!id || channel.id === id) &&
+        channel.providerIdentifier === 'tiktok' &&
+        !isPendingChannel(channel)
+    );
+    if (id && !channels.length) {
+      throw new NotFoundException(
+        'Kein verbundener TikTok-Kanal mit dieser ID'
+      );
+    }
+    const results = [];
+    for (const channel of channels) {
+      try {
+        const fresh = await this._pfmClient.tiktokProfile(channel.internalId);
+        const picture = fresh.picture
+          ? await stableAvatarUrl(channel.internalId, fresh.picture)
+          : null;
+        const saved = await this._integrationRepository.setProfile(
+          org,
+          channel.id,
+          { name: fresh.name || undefined, picture: picture || undefined }
+        );
+        results.push({
+          id: channel.id,
+          before: channel.name,
+          name: saved.customName || saved.name,
+          picture: saved.picture,
+          ok: true as const,
+        });
+      } catch (err) {
+        results.push({
+          id: channel.id,
+          before: channel.name,
+          name: channel.customName || channel.name,
+          picture: channel.picture,
+          ok: false as const,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+    return { channels: results };
+  }
+
+  // name and/or picture (a link, copied to our bucket) by hand
+  async setProfile(
+    org: string,
+    id: string,
+    data: { name?: string; picture?: string }
+  ) {
+    const channel = await this.getIntegrationOrThrow(org, id);
+    const name = data.name?.trim();
+    const link = data.picture?.trim();
+    if (!name && !link) {
+      throw new BadRequestException('Name oder Bild angeben');
+    }
+    const picture = link
+      ? await stableAvatarUrl(channel.internalId, link)
+      : undefined;
+    if (link && !picture) {
+      throw new BadRequestException('Das Bild ließ sich nicht laden');
+    }
+    const saved = await this._integrationRepository.setProfile(org, id, {
+      name: name || undefined,
+      picture: picture || undefined,
+    });
+    return {
+      id,
+      name: saved.customName || saved.name,
+      picture: saved.picture,
+    };
   }
 
   // the @ of the channel by hand (channel.handle.ts); empty or "none" clears it
