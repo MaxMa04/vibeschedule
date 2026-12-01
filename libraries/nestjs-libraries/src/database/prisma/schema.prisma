@@ -182,6 +182,31 @@ model FeedPostFormat {
   @@index([formatId])
 }
 
+/// A post on the public profile of a channel without a connection
+/// (pending.channel.ts). PfM has no feed for such a channel, so a collector
+/// reads the profile without a login and sends what it shows
+/// (PUT /public/v1/integrations/:id/feed). It stands in for the PfM feed:
+/// analytics, the numbers of a manual post and linking manual posts.
+model OfflineFeedPost {
+  id             String      @id @default(cuid())
+  integrationId  String
+  /// the post on the platform: TikTok video id, Instagram shortcode
+  platformPostId String
+  postedAt       DateTime
+  url            String?
+  caption        String?
+  thumbnail      String?
+  /// views, likes, comments, shares, saves as the profile showed them last
+  /// (offline.feed.ts), lifetime counts like the PfM feed
+  metrics        Json
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+  integration    Integration @relation(fields: [integrationId], references: [id], onDelete: Cascade)
+
+  @@unique([integrationId, platformPostId])
+  @@index([integrationId, postedAt])
+}
+
 /// A video from TikTok, Instagram or YouTube saved during research, to copy
 /// or remake. Only the link is stored. A format marks what it became.
 model InspirationLink {
@@ -249,6 +274,7 @@ model Integration {
   posts              Post[]
   formats            IntegrationFormat[]
   feedFormats        FeedPostFormat[]
+  offlineFeed        OfflineFeedPost[]
   users              UserIntegration[]
   clipperAccount     ClipperAccount?
 

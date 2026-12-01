@@ -334,3 +334,115 @@ test('a channel without a connection needs a known platform, a name and an exist
   );
   assert.equal(created.length, 0);
 });
+
+// a channel without a connection (c1) and a connected one (c2); the profile
+// posts a collector sent for c1
+const offlineFeedSetup = () => {
+  const channels = [
+    { id: 'c1', internalId: 'offline:x', providerIdentifier: 'tiktok' },
+    { id: 'c2', internalId: 'spc_2', providerIdentifier: 'tiktok' },
+  ];
+  const saved: { integrationId: string; posts: unknown[] }[] = [];
+  const rows = [
+    {
+      platformPostId: '7714020432835284255',
+      postedAt: new Date('2026-11-30T15:12:00Z'),
+      url: 'https://www.tiktok.com/@tourform.app/video/7714020432835284255',
+      caption: 'This swing breaks every rule.',
+      thumbnail: null,
+      metrics: { views: 109, likes: 1, comments: 0, shares: 0, saves: 3 },
+      integration: { providerIdentifier: 'tiktok' },
+    },
+  ];
+  const asked: unknown[] = [];
+  const repository = {
+    getIntegrationById: async (_org: string, id: string) =>
+      channels.find((c) => c.id === id) || null,
+    offlineFeed: async (internalId: string, platformPostId?: string) => {
+      asked.push([internalId, platformPostId]);
+      return rows.filter(
+        (r) => !platformPostId || r.platformPostId === platformPostId
+      );
+    },
+    saveOfflineFeed: async (integrationId: string, posts: unknown[]) => {
+      saved.push({ integrationId, posts });
+    },
+  };
+  const pfm = {
+    feed: async () => {
+      throw new Error('a channel without a connection never asks PfM');
+    },
+  };
+  return {
+    saved,
+    asked,
+    service: new IntegrationService(repository as never, pfm as never),
+  };
+};
+
+test('a channel without a connection reads its feed from what the collector sent', async () => {
+  const { asked, service } = offlineFeedSetup();
+  const { data, meta } = await service.feedPage('offline:x', { limit: 50 });
+  assert.equal(meta.next, null);
+  assert.deepEqual(data, [
+    {
+      platform_post_id: '7714020432835284255',
+      posted_at: '2026-11-30T15:12:00.000Z',
+      platform_url:
+        'https://www.tiktok.com/@tourform.app/video/7714020432835284255',
+      caption: 'This swing breaks every rule.',
+      media: [],
+      // under the paths of the TikTok feed, TikTok has no saves
+      metrics: { view_count: 109, like_count: 1, comment_count: 0, share_count: 0 },
+    },
+  ]);
+  assert.equal(
+    (await service.feedPage('offline:x', { platform_post_id: 'nope' })).data
+      .length,
+    0
+  );
+  assert.deepEqual(asked[1], ['offline:x', 'nope']);
+  // nothing of it went out through PfM
+  assert.equal(
+    (await service.feedPage('offline:x', { social_post_id: 'sp1' })).data
+      .length,
+    0
+  );
+});
+
+test('only a channel without a connection takes a feed from a collector', async () => {
+  const { saved, service } = offlineFeedSetup();
+  const post = {
+    id: ' 7714020432835284255 ',
+    postedAt: '2026-11-30T15:12:00Z',
+    url: ' https://www.tiktok.com/@tourform.app/video/7714020432835284255 ',
+    metrics: { views: 109 },
+  };
+  assert.deepEqual(await service.saveOfflineFeed('org', 'c1', [post]), {
+    saved: 1,
+  });
+  assert.deepEqual(saved, [
+    {
+      integrationId: 'c1',
+      posts: [
+        {
+          platformPostId: '7714020432835284255',
+          postedAt: new Date('2026-11-30T15:12:00Z'),
+          url: 'https://www.tiktok.com/@tourform.app/video/7714020432835284255',
+          caption: null,
+          thumbnail: null,
+          metrics: { views: 109 },
+        },
+      ],
+    },
+  ]);
+  await assert.rejects(
+    service.saveOfflineFeed('org', 'c2', [post]),
+    /Nur Kanäle ohne Verbindung/
+  );
+  await assert.rejects(
+    service.saveOfflineFeed('org', 'gone', [post]),
+    /Kanal nicht gefunden/
+  );
+  assert.equal(saved.length, 1);
+});

@@ -74,6 +74,32 @@ test('skips feed posts that belong to another post or are older than the post', 
   );
 });
 
+test('links a post entered after it went out by its planned time', () => {
+  const caption = post().caption;
+  const imported = post({
+    createdAt: at('2026-11-23T20:00:00Z'),
+    postedAt: at('2026-11-23T20:01:00Z'),
+    publishDate: at('2026-11-23T16:10:00Z'),
+  });
+  assert.equal(
+    matchFeedPost(
+      imported,
+      [feedItem('1', '2026-11-23T16:12:00Z', caption)],
+      new Set()
+    )?.platform_post_id,
+    '1'
+  );
+  // the same caption a day earlier is another post
+  assert.equal(
+    matchFeedPost(
+      imported,
+      [feedItem('2', '2026-11-22T16:10:00Z', caption)],
+      new Set()
+    ),
+    undefined
+  );
+});
+
 test('takes the repost closest to the marking when the caption is used twice', () => {
   const caption = post().caption;
   const hit = matchFeedPost(

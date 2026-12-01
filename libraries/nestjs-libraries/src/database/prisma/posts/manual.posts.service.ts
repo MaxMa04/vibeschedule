@@ -14,10 +14,7 @@ import {
 } from '@vibeschedule/nestjs-libraries/database/prisma/posts/posts.repository';
 import { IntegrationService } from '@vibeschedule/nestjs-libraries/database/prisma/integrations/integration.service';
 import { manualListWhere } from '@vibeschedule/nestjs-libraries/database/prisma/integrations/channel.filter';
-import {
-  PfmClient,
-  PfmFeedPost,
-} from '@vibeschedule/nestjs-libraries/integrations/pfm.client';
+import { PfmFeedPost } from '@vibeschedule/nestjs-libraries/integrations/pfm.client';
 import {
   AnalyticsData,
   getPfmPlatform,
@@ -64,8 +61,7 @@ export class ManualPostsService {
 
   constructor(
     private _postRepository: PostsRepository,
-    private _integrationService: IntegrationService,
-    private _pfmClient: PfmClient
+    private _integrationService: IntegrationService
   ) {}
 
   // a clipper is limited to the assigned channels, the team sees all of them;
@@ -205,9 +201,10 @@ export class ManualPostsService {
       return [];
     }
 
-    const { data } = await this._pfmClient.feed(post.integration.internalId, {
-      platform_post_id: releaseId,
-    });
+    const { data } = await this._integrationService.feedPage(
+      post.integration.internalId,
+      { platform_post_id: releaseId }
+    );
     const today = dayjs.utc().format('YYYY-MM-DD');
     return this._integrationService.metricsToAnalytics(
       getPfmPlatform(post.integration.providerIdentifier)!,
@@ -279,13 +276,16 @@ export class ManualPostsService {
   }
 
   // Finds the platform post of manual posts that were marked without a usable
-  // link: the account feed of PfM lists everything the account published.
-  // Runs when the calendar or the posting list loads, there is no scheduler.
+  // link: the account feed lists everything the account published (PfM's, or
+  // for a channel without a connection what its collector sent in).
+  // Runs when the calendar or the posting list loads and after a collector
+  // sent a feed, there is no scheduler.
   async linkPending(orgId: string, onlyIntegrationId?: string) {
     try {
       const pending = await this._postRepository.getUnlinkedManualPosts(
         orgId,
-        dayjs.utc().subtract(LINK_DAYS, 'day').toDate()
+        dayjs.utc().subtract(LINK_DAYS, 'day').toDate(),
+        onlyIntegrationId
       );
       const channels = Object.values(
         groupBy(
@@ -318,10 +318,10 @@ export class ManualPostsService {
     const feed: PfmFeedPost[] = [];
     let cursor: string | undefined;
     for (let page = 0; page < LINK_FEED_PAGES; page++) {
-      const { data, meta } = await this._pfmClient.feed(integration.internalId, {
-        cursor,
-        limit: 50,
-      });
+      const { data, meta } = await this._integrationService.feedPage(
+        integration.internalId,
+        { cursor, limit: 50 }
+      );
       if (!page) {
         this._integrationService.learnHandle(integration.internalId, data);
       }
@@ -343,6 +343,7 @@ export class ManualPostsService {
           caption: plainText(post.content),
           postedAt: post.postedAt!,
           createdAt: post.createdAt,
+          publishDate: post.publishDate,
         },
         feed,
         taken
