@@ -41,13 +41,12 @@ const setup = () => {
     // without a link the service looks for the platform post in the feed
     getUnlinkedManualPosts: async () => [],
   };
-  const pfm = {
-    feed: async () => ({ data: [], meta: { next: null } }),
+  const integrations = {
+    feedPage: async () => ({ data: [], meta: { next: null } }),
   };
   const service = new ManualPostsService(
     repository as never,
-    {} as never,
-    pfm as never
+    integrations as never
   );
   return { post, lookups, service };
 };

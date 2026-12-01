@@ -54,6 +54,14 @@ export interface PfmFeedPost {
   metrics?: Record<string, unknown>;
 }
 
+export interface PfmFeedQuery {
+  cursor?: string;
+  social_post_id?: string;
+  // the id of the post on the platform, also for posts PfM did not publish
+  platform_post_id?: string;
+  limit?: number;
+}
+
 interface PfmWebhook {
   id: string;
   url: string;
@@ -61,7 +69,7 @@ interface PfmWebhook {
   event_types: string[];
 }
 
-interface PfmList<T> {
+export interface PfmList<T> {
   data: T[];
   meta: { next: string | null; cursor?: string; has_more?: boolean };
 }
@@ -296,13 +304,7 @@ export class PfmClient implements OnApplicationBootstrap {
 
   feed(
     accountId: string,
-    query: {
-      cursor?: string;
-      social_post_id?: string;
-      // the id of the post on the platform, also for posts PfM did not publish
-      platform_post_id?: string;
-      limit?: number;
-    }
+    query: PfmFeedQuery
   ): Promise<PfmList<PfmFeedPost>> {
     if (notAtPfm(accountId)) {
       return Promise.resolve({ data: [], meta: { next: null } });

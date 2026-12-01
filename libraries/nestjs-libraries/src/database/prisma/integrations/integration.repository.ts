@@ -1,5 +1,6 @@
 import { PrismaRepository } from '@vibeschedule/nestjs-libraries/database/prisma/prisma.service';
 import { Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { IntegrationTimeDto } from '@vibeschedule/nestjs-libraries/dtos/integrations/integration.time.dto';
 import { PfmSocialAccount } from '@vibeschedule/nestjs-libraries/integrations/pfm.client';
 import {
@@ -64,8 +65,41 @@ export class IntegrationRepository {
     private _userIntegration: PrismaRepository<'userIntegration'>,
     private _feedFormats: PrismaRepository<'feedPostFormat'>,
     private _inspiration: PrismaRepository<'inspirationLink'>,
-    private _clipperAccounts: PrismaRepository<'clipperAccount'>
+    private _clipperAccounts: PrismaRepository<'clipperAccount'>,
+    private _offlineFeed: PrismaRepository<'offlineFeedPost'>
   ) {}
+
+  // the profile posts of a channel without a connection, newest first
+  offlineFeed(internalId: string, platformPostId?: string) {
+    return this._offlineFeed.model.offlineFeedPost.findMany({
+      where: {
+        integration: { internalId, deletedAt: null },
+        ...(platformPostId ? { platformPostId } : {}),
+      },
+      orderBy: { postedAt: 'desc' },
+      include: { integration: { select: { providerIdentifier: true } } },
+    });
+  }
+
+  async saveOfflineFeed(
+    integrationId: string,
+    posts: Array<{
+      platformPostId: string;
+      postedAt: Date;
+      url: string | null;
+      caption: string | null;
+      thumbnail: string | null;
+      metrics: Prisma.InputJsonObject;
+    }>
+  ) {
+    for (const { platformPostId, ...fields } of posts) {
+      await this._offlineFeed.model.offlineFeedPost.upsert({
+        where: { integrationId_platformPostId: { integrationId, platformPostId } },
+        create: { integrationId, platformPostId, ...fields },
+        update: fields,
+      });
+    }
+  }
 
   getIntegrationsList(org: string, filter?: ChannelFilter) {
     return this._integration.model.integration.findMany({

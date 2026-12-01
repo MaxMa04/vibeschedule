@@ -171,6 +171,36 @@ yargs(hideBin(process.argv))
     }
   )
   .command(
+    'integrations:feed <id> <file>',
+    'Öffentliche Zahlen eines Kanals ohne Verbindung einspielen (Analytics, Zahlen der manuellen Posts)',
+    (y) =>
+      y
+        .positional('id', {
+          describe: 'Kanal-ID (nur Kanäle ohne Verbindung)',
+          type: 'string',
+          demandOption: true,
+        })
+        .positional('file', {
+          describe:
+            'JSON-Datei: [{"id", "postedAt", "url", "caption", "thumbnail", "metrics": {"views", "likes", "comments", "shares", "saves"}}]',
+          type: 'string',
+          demandOption: true,
+        })
+        .example(
+          '$0 integrations:feed cmx3qo3dr0001oc1h8gv8cz4d profil.json',
+          'Was das TikTok-Profil eines Cloud-Phone-Accounts zeigt, nach vibeschedule'
+        ),
+    async (argv) => {
+      const data = JSON.parse(readFileSync(argv.file, 'utf8'));
+      print(
+        await request(`/integrations/${enc(argv.id)}/feed`, {
+          method: 'PUT',
+          body: { posts: Array.isArray(data) ? data : data.posts },
+        })
+      );
+    }
+  )
+  .command(
     'integrations:users <id> <users>',
     'Zuständige Nutzer eines Kanals setzen (ersetzt die bisherigen)',
     (y) =>

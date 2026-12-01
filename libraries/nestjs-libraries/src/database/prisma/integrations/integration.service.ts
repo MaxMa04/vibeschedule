@@ -33,7 +33,13 @@ import { IntegrationTimeDto } from '@vibeschedule/nestjs-libraries/dtos/integrat
 import {
   PfmClient,
   PfmFeedPost,
+  PfmFeedQuery,
+  PfmList,
 } from '@vibeschedule/nestjs-libraries/integrations/pfm.client';
+import {
+  offlineFeedPost,
+  OfflineMetrics,
+} from '@vibeschedule/nestjs-libraries/integrations/offline.feed';
 import {
   AnalyticsData,
   getPfmPlatform,
@@ -235,6 +241,70 @@ export class IntegrationService {
       appId: data.appId || null,
       userId,
     });
+  }
+
+  // What a collector read from the public profile of a channel without a
+  // connection (OfflineFeedPost). Posts it sent before stay with their last
+  // numbers: a profile page only lists the newest posts.
+  async saveOfflineFeed(
+    orgId: string,
+    id: string,
+    posts: Array<{
+      id: string;
+      postedAt: string;
+      url?: string | null;
+      caption?: string | null;
+      thumbnail?: string | null;
+      metrics: OfflineMetrics;
+    }>
+  ) {
+    const channel = await this.getIntegrationOrThrow(orgId, id);
+    if (!isOfflineChannel(channel)) {
+      throw new BadRequestException(
+        'Nur Kanäle ohne Verbindung bekommen ihre Zahlen so, die anderen von Post for Me'
+      );
+    }
+    await this._integrationRepository.saveOfflineFeed(
+      channel.id,
+      posts.map((post) => ({
+        platformPostId: post.id.trim(),
+        postedAt: new Date(post.postedAt),
+        url: post.url?.trim() || null,
+        caption: post.caption ?? null,
+        thumbnail: post.thumbnail?.trim() || null,
+        metrics: post.metrics,
+      }))
+    );
+    this._feedCache.delete(channel.internalId);
+    return { saved: posts.length };
+  }
+
+  // One page of a channel's feed. A channel without a connection has none at
+  // PfM; it gets what its collector sent in, all on one page.
+  async feedPage(
+    internalId: string,
+    query: PfmFeedQuery
+  ): Promise<PfmList<PfmFeedPost>> {
+    if (!isOfflineChannel(internalId)) {
+      return this._pfmClient.feed(internalId, query);
+    }
+    // nothing of it went out through PfM
+    if (query.social_post_id) {
+      return { data: [], meta: { next: null } };
+    }
+    const rows = await this._integrationRepository.offlineFeed(
+      internalId,
+      query.platform_post_id
+    );
+    return {
+      data: rows.map((row) =>
+        offlineFeedPost(
+          getPfmPlatform(row.integration.providerIdentifier),
+          row
+        )
+      ),
+      meta: { next: null },
+    };
   }
 
   // the channels as the calendar and the editor show them
@@ -539,7 +609,7 @@ export class IntegrationService {
     const posts: PfmFeedPost[] = [];
     let cursor: string | undefined;
     for (let page = 0; page < MAX_FEED_PAGES; page++) {
-      const { data, meta } = await this._pfmClient.feed(internalId, {
+      const { data, meta } = await this.feedPage(internalId, {
         cursor,
         limit: 50,
       });

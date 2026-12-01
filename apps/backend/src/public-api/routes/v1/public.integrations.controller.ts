@@ -49,6 +49,7 @@ import {
   isPendingChannel,
 } from '@vibeschedule/helpers/channels/pending.channel';
 import { OfflineChannelDto } from '@vibeschedule/nestjs-libraries/dtos/integrations/offline.channel.dto';
+import { OfflineFeedDto } from '@vibeschedule/nestjs-libraries/dtos/integrations/offline.feed.dto';
 
 @Controller('/public/v1')
 export class PublicIntegrationsController {
@@ -145,6 +146,24 @@ export class PublicIntegrationsController {
     @Body() body: OfflineChannelDto
   ) {
     return this._integrationService.createOffline(org.id, body, null);
+  }
+
+  // what the public profile of a channel without a connection shows, read by
+  // a collector without a login: its analytics and the numbers of its manual
+  // posts, which get linked to their profile posts right away
+  @Put('/integrations/:id/feed')
+  async setOfflineFeed(
+    @GetOrgFromRequest() org: Organization,
+    @Param('id') id: string,
+    @Body() body: OfflineFeedDto
+  ) {
+    const saved = await this._integrationService.saveOfflineFeed(
+      org.id,
+      id,
+      body.posts
+    );
+    await this._manualPostsService.linkPending(org.id, id);
+    return saved;
   }
 
   @Put('/integrations/:id/app')

@@ -437,10 +437,15 @@ export class PostsRepository {
   }
 
   // posted by hand, but the post on the platform is not known yet
-  getUnlinkedManualPosts(orgId: string, postedSince: Date) {
+  getUnlinkedManualPosts(
+    orgId: string,
+    postedSince: Date,
+    integrationId?: string
+  ) {
     return this._post.model.post.findMany({
       where: {
         organizationId: orgId,
+        ...(integrationId ? { integrationId } : {}),
         manual: true,
         state: State.PUBLISHED,
         releaseId: null,

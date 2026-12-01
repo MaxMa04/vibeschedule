@@ -9,6 +9,8 @@ export interface FeedCandidate {
 }
 
 const HOUR = 60 * 60 * 1000;
+// how much earlier than planned a post may have gone out
+const EARLY = 2 * HOUR;
 
 // the id TikTok shows in a share link, /@name/video/<id> or /@name/photo/<id>
 export const tiktokPostId = (url: string): string | undefined =>
@@ -45,7 +47,14 @@ const sameCaption = (a: string, b: string) => {
 };
 
 export const matchFeedPost = (
-  post: { caption: string; postedAt: Date; createdAt: Date },
+  post: {
+    caption: string;
+    postedAt: Date;
+    createdAt: Date;
+    // the planned time; a post entered after it went out (a plan taken over
+    // from elsewhere) has its platform post shortly before or after it
+    publishDate?: Date;
+  },
   feed: FeedCandidate[],
   // feed posts that already belong to another post
   taken: Set<string>
@@ -53,6 +62,11 @@ export const matchFeedPost = (
   const marked = post.postedAt.getTime();
   const distance = (item: FeedCandidate) =>
     Math.abs(new Date(item.posted_at!).getTime() - marked);
+  // nothing published before the post existed, unless it was entered late
+  const earliest = Math.min(
+    post.createdAt.getTime(),
+    post.publishDate ? post.publishDate.getTime() - EARLY : Infinity
+  );
 
   const candidates = feed.filter((item) => {
     if (!item.posted_at || taken.has(item.platform_post_id)) {
@@ -60,7 +74,7 @@ export const matchFeedPost = (
     }
     const at = new Date(item.posted_at).getTime();
     return (
-      at >= post.createdAt.getTime() &&
+      at >= earliest &&
       at >= marked - 48 * HOUR &&
       at <= marked + 24 * HOUR
     );
